@@ -1,0 +1,51 @@
+"""Application settings loaded from environment variables and an optional .env file."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# config.py lives at <project>/backend/app/core/config.py, so parents[3] is <project>.
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+
+class Settings(BaseSettings):
+    """All runtime configuration for LogLens.
+
+    Every field can be overridden with an environment variable named
+    LOGLENS_<FIELD_NAME>, e.g. LOGLENS_MAX_UPLOAD_SIZE_MB=250.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="LOGLENS_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "LogLens API"
+    environment: Literal["development", "test", "production"] = "development"
+    log_level: LogLevel = "INFO"
+    data_dir: Path = PROJECT_ROOT / "data"
+    max_upload_size_mb: int = Field(default=100, gt=0, le=2048)
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _normalize_log_level(cls, value: object) -> object:
+        """Allow 'debug' and 'DEBUG' alike."""
+        return value.upper() if isinstance(value, str) else value
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        """Upload limit in bytes, derived from max_upload_size_mb."""
+        return self.max_upload_size_mb * 1024 * 1024
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return the shared Settings instance (created once, then cached)."""
+    return Settings()
