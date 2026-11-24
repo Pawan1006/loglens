@@ -22,6 +22,9 @@ data/
 *.db-wal
 *.db-shm
 
+# Large generated datasets (the small ones in datasets/samples/ ARE committed)
+datasets/generated/
+
 # Node / frontend (used later)
 node_modules/
 dist/

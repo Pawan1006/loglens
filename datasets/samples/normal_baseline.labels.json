@@ -1,0 +1,8 @@
+{
+  "scenario": "normal_baseline",
+  "seed": 42,
+  "start": "2026-03-01T10:00:00.000Z",
+  "duration_minutes": 5,
+  "requests_per_second": 2.0,
+  "incidents": []
+}
