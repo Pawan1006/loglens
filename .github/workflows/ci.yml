@@ -1,0 +1,44 @@
+# Continuous Integration (CI)
+# GitHub runs this file automatically to check our code on every push.
+# YAML is sensitive to spaces: indent with 2 spaces, never with tabs.
+
+name: CI
+
+# When should this run?
+on:
+  push:
+    branches: [main]   # every push to the main branch
+  pull_request:        # and every pull request
+
+jobs:
+  backend:
+    # Run on a fresh Linux machine provided by GitHub
+    runs-on: ubuntu-latest
+
+    # Run all "run:" commands below inside the backend folder
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip                                  # reuse downloaded packages next time
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install dependencies
+        run: python -m pip install -e ".[dev]"
+
+      - name: Check code for problems (ruff)
+        run: ruff check .
+
+      - name: Check code formatting (ruff)
+        run: ruff format --check .
+
+      - name: Run tests (pytest)
+        run: pytest -v
