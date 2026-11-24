@@ -1,0 +1,24 @@
+{
+  "scenario": "db_timeout",
+  "seed": 42,
+  "start": "2026-03-01T10:00:00.000Z",
+  "duration_minutes": 10,
+  "requests_per_second": 1.0,
+  "incidents": [
+    {
+      "name": "db_timeout",
+      "description": "Database connection timeouts cause failed orders",
+      "root_cause_service": "postgres-proxy",
+      "root_cause_pattern": "Connection timeout after",
+      "affected_services": [
+        "postgres-proxy",
+        "inventory",
+        "orders-api",
+        "api-gateway",
+        "payments"
+      ],
+      "start": "2026-03-01T10:05:00.000Z",
+      "end": "2026-03-01T10:07:00.000Z"
+    }
+  ]
+}

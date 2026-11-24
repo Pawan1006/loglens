@@ -2,11 +2,11 @@
 
 Example (run from the project root):
 
-    python datasets/generator/generate.py --seed 42 --minutes 5 --out datasets/samples/normal_baseline
+    python datasets/generator/generate.py --scenario db_timeout --seed 42 --minutes 10 --rps 1 --out datasets/samples/db_timeout
 
 This writes two files:
-    normal_baseline.jsonl        the logs, one JSON object per line
-    normal_baseline.labels.json  the answer key (what is wrong and when)
+    db_timeout.jsonl         the logs, one JSON object per line
+    db_timeout.labels.json   the answer key (what is wrong and when)
 """
 
 import argparse
@@ -16,7 +16,8 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from traffic import generate_normal_logs
+from incidents import SCENARIOS, Incident, build_incident
+from traffic import generate_logs
 
 
 def format_timestamp(moment: datetime) -> str:
@@ -33,15 +34,34 @@ def write_jsonl(entries: list[dict], path: Path) -> None:
             file.write(json.dumps(line) + "\n")
 
 
-def write_labels(path: Path, args: argparse.Namespace, start: datetime) -> None:
-    """Write the answer key. For now there are no incidents because nothing is wrong."""
+def incident_to_label(incident: Incident) -> dict:
+    """Turn an Incident into a dictionary for the labels file."""
+    return {
+        "name": incident.name,
+        "description": incident.description,
+        "root_cause_service": incident.root_cause_service,
+        "root_cause_pattern": incident.root_cause_pattern,
+        "affected_services": incident.affected_services,
+        "start": format_timestamp(incident.start),
+        "end": format_timestamp(incident.end),
+    }
+
+
+def write_labels(
+    path: Path, args: argparse.Namespace, start: datetime, incident: Incident | None
+) -> None:
+    """Write the answer key. It lists every incident we injected (maybe none)."""
+    incidents = []
+    if incident is not None:
+        incidents.append(incident_to_label(incident))
+
     labels = {
-        "scenario": "normal_baseline",
+        "scenario": args.scenario,
         "seed": args.seed,
         "start": format_timestamp(start),
         "duration_minutes": args.minutes,
         "requests_per_second": args.rps,
-        "incidents": [],  # Step 8 will fill this in for scenarios with problems
+        "incidents": incidents,
     }
     with open(path, "w", encoding="utf-8", newline="\n") as file:
         json.dump(labels, file, indent=2)
@@ -50,6 +70,7 @@ def write_labels(path: Path, args: argparse.Namespace, start: datetime) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate a synthetic log file.")
+    parser.add_argument("--scenario", choices=SCENARIOS, default="normal_baseline")
     parser.add_argument("--seed", type=int, default=42, help="random seed (same seed = same file)")
     parser.add_argument("--minutes", type=int, default=60, help="how many minutes of logs")
     parser.add_argument("--rps", type=float, default=2.0, help="average requests per second")
@@ -61,9 +82,12 @@ def main() -> None:
     if start.tzinfo is None:
         start = start.replace(tzinfo=UTC)
 
+    # Decide what goes wrong (if anything) in this scenario.
+    incident = build_incident(args.scenario, start, args.minutes)
+
     # One random number generator, created from the seed, is used for everything.
     rng = random.Random(args.seed)
-    entries = generate_normal_logs(rng, start, args.minutes, args.rps)
+    entries = generate_logs(rng, start, args.minutes, args.rps, incident)
 
     # Write both files.
     out_base = Path(args.out)
@@ -71,15 +95,20 @@ def main() -> None:
     logs_path = out_base.parent / f"{out_base.name}.jsonl"
     labels_path = out_base.parent / f"{out_base.name}.labels.json"
     write_jsonl(entries, logs_path)
-    write_labels(labels_path, args, start)
+    write_labels(labels_path, args, start, incident)
 
     # Print a short summary.
     levels = Counter(entry["level"] for entry in entries)
+    print(f"Scenario: {args.scenario}")
     print(f"Generated {len(entries)} log lines")
     for level in ("INFO", "WARN", "ERROR"):
         print(f"  {level:<5}: {levels[level]}")
     print(f"First entry: {format_timestamp(entries[0]['timestamp'])}")
     print(f"Last entry : {format_timestamp(entries[-1]['timestamp'])}")
+    if incident is not None:
+        print(
+            f"Incident   : {format_timestamp(incident.start)} to {format_timestamp(incident.end)}"
+        )
     print(f"Wrote: {logs_path}")
     print(f"Wrote: {labels_path}")
 

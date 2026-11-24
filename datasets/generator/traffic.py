@@ -1,4 +1,4 @@
-"""Simulates normal (healthy) traffic for a small fictional e-commerce system.
+"""Simulates traffic for a small fictional e-commerce system.
 
 A "request" is one user action, such as browsing products or placing an order.
 Each request touches several services, and every log line it creates shares
@@ -7,10 +7,15 @@ trace_id to see which services were involved in the same request.
 
 Everything uses a random number generator ("rng") that is created from a seed.
 Same seed -> exactly the same logs. This makes our experiments repeatable.
+
+If an Incident is given, requests that happen during the incident go wrong
+in the way the incident describes. Outside the incident, nothing changes.
 """
 
 import random
 from datetime import datetime, timedelta
+
+from incidents import Incident
 
 # One log entry is a plain dictionary with these keys:
 #   timestamp, level, service, message, trace_id
@@ -30,6 +35,9 @@ ORDER_SHARE = 0.3
 SLOW_QUERY_CHANCE = 0.005  # 0.5% of database queries are slow
 SLOW_GATEWAY_CHANCE = 0.003  # 0.3% of requests are noticeably slow
 CARD_DECLINED_CHANCE = 0.02  # 2% of payments are declined (a normal business event)
+
+# How long a request waits for the database before giving up (during an incident)
+DB_TIMEOUT_MS = 5000
 
 
 # ---------------------------------------------------------------------------
@@ -60,21 +68,49 @@ def random_delay(rng: random.Random, low_ms: int, high_ms: int) -> timedelta:
     return timedelta(milliseconds=rng.randint(low_ms, high_ms))
 
 
-def database_entry(
-    rng: random.Random, now: datetime, table: str, trace_id: str
-) -> tuple[LogEntry, int]:
-    """Create the database log line. Returns the entry and how long the query took (ms).
+def database_entries(
+    rng: random.Random,
+    now: datetime,
+    table: str,
+    trace_id: str,
+    incident: Incident | None = None,
+) -> tuple[list[LogEntry], int, bool]:
+    """Create the database log lines for one query.
 
-    Queries are usually fast. Rarely, one is slow and logs a WARN.
+    Returns three things:
+      - the log entries
+      - how long the query took (in milliseconds)
+      - whether the query failed
     """
+    # During an incident the database is in trouble.
+    if incident is not None and incident.is_active(now):
+        if rng.random() < incident.failure_chance:
+            # The query fails: the app waits for 5 seconds, then gives up.
+            message = f"Connection pool exhausted, waiting for a free connection (table={table})"
+            waiting = make_entry(now, "WARN", "postgres-proxy", message, trace_id)
+
+            gave_up_at = now + timedelta(milliseconds=DB_TIMEOUT_MS)
+            message = f"Connection timeout after {DB_TIMEOUT_MS} ms (table={table})"
+            failure = make_entry(gave_up_at, "ERROR", "postgres-proxy", message, trace_id)
+            return [waiting, failure], DB_TIMEOUT_MS, True
+
+        # The query works, but it is very slow.
+        duration_ms = rng.randint(800, 3000)
+        message = f"Slow query: {duration_ms} ms (table={table})"
+        entry = make_entry(now, "WARN", "postgres-proxy", message, trace_id)
+        return [entry], duration_ms, False
+
+    # Normal behaviour: usually fast, rarely slow.
     if rng.random() < SLOW_QUERY_CHANCE:
         duration_ms = rng.randint(500, 900)
         message = f"Slow query: {duration_ms} ms (table={table})"
-        return make_entry(now, "WARN", "postgres-proxy", message, trace_id), duration_ms
+        entry = make_entry(now, "WARN", "postgres-proxy", message, trace_id)
+        return [entry], duration_ms, False
 
     duration_ms = rng.randint(3, 40)
     message = f"Query executed in {duration_ms} ms (table={table})"
-    return make_entry(now, "INFO", "postgres-proxy", message, trace_id), duration_ms
+    entry = make_entry(now, "INFO", "postgres-proxy", message, trace_id)
+    return [entry], duration_ms, False
 
 
 def gateway_finished_entry(
@@ -92,9 +128,12 @@ def gateway_finished_entry(
 
     duration_ms = int((now - start).total_seconds() * 1000)
 
-    # Errors (status 400 and above) and very slow requests are warnings.
+    # Server errors (500 and above) are errors.
+    # Client problems (400 and above) and very slow requests are warnings.
     level = "INFO"
-    if status >= 400 or duration_ms > 1000:
+    if status >= 500:
+        level = "ERROR"
+    elif status >= 400 or duration_ms > 1000:
         level = "WARN"
 
     message = f"{request_name} completed status={status} in {duration_ms} ms"
@@ -106,7 +145,9 @@ def gateway_finished_entry(
 # ---------------------------------------------------------------------------
 
 
-def simulate_browse_request(rng: random.Random, start: datetime) -> list[LogEntry]:
+def simulate_browse_request(
+    rng: random.Random, start: datetime, incident: Incident | None = None
+) -> list[LogEntry]:
     """A user looks at a product list. Touches: api-gateway, inventory, postgres-proxy."""
     trace_id = new_trace_id(rng)
     category = rng.choice(CATEGORIES)
@@ -122,11 +163,19 @@ def simulate_browse_request(rng: random.Random, start: datetime) -> list[LogEntr
     message = f"Loading products for category {category}"
     entries.append(make_entry(now, "INFO", "inventory", message, trace_id))
 
-    # 3. The database answers the query.
+    # 3. The database answers the query (or fails during an incident).
     now += random_delay(rng, 2, 15)
-    db_entry, query_ms = database_entry(rng, now, "products", trace_id)
-    entries.append(db_entry)
+    db_entries, query_ms, db_failed = database_entries(rng, now, "products", trace_id, incident)
+    entries.extend(db_entries)
     now += timedelta(milliseconds=query_ms)
+
+    # If the database failed, the inventory service reports it and the request fails.
+    if db_failed:
+        message = f"Failed to load products for category {category}: database connection timeout"
+        entries.append(make_entry(now, "ERROR", "inventory", message, trace_id))
+        now += random_delay(rng, 2, 15)
+        entries.append(gateway_finished_entry(rng, start, now, request_name, 503, trace_id))
+        return entries
 
     # 4. The gateway sends the answer back.
     now += random_delay(rng, 2, 15)
@@ -134,7 +183,9 @@ def simulate_browse_request(rng: random.Random, start: datetime) -> list[LogEntr
     return entries
 
 
-def simulate_order_request(rng: random.Random, start: datetime) -> list[LogEntry]:
+def simulate_order_request(
+    rng: random.Random, start: datetime, incident: Incident | None = None
+) -> list[LogEntry]:
     """A user places an order. Touches 5 services: gateway, orders, inventory, database, payments."""
     trace_id = new_trace_id(rng)
     customer_id = rng.randint(1000, 9999)
@@ -159,11 +210,19 @@ def simulate_order_request(rng: random.Random, start: datetime) -> list[LogEntry
     message = f"Reserved {quantity} x {sku} for order {order_id}"
     entries.append(make_entry(now, "INFO", "inventory", message, trace_id))
 
-    # 4. The order is saved in the database.
+    # 4. The order is saved in the database (or the database fails during an incident).
     now += random_delay(rng, 2, 15)
-    db_entry, query_ms = database_entry(rng, now, "orders", trace_id)
-    entries.append(db_entry)
+    db_entries, query_ms, db_failed = database_entries(rng, now, "orders", trace_id, incident)
+    entries.extend(db_entries)
     now += timedelta(milliseconds=query_ms)
+
+    # If the database failed, the order cannot be saved. The payment is never attempted.
+    if db_failed:
+        message = f"Failed to create order {order_id}: database connection timeout"
+        entries.append(make_entry(now, "ERROR", "orders-api", message, trace_id))
+        now += random_delay(rng, 2, 15)
+        entries.append(gateway_finished_entry(rng, start, now, request_name, 503, trace_id))
+        return entries
 
     # 5. The payment is charged. Sometimes the card is declined (normal business).
     now += random_delay(rng, 20, 120)
@@ -187,13 +246,17 @@ def simulate_order_request(rng: random.Random, start: datetime) -> list[LogEntry
 # ---------------------------------------------------------------------------
 
 
-def generate_normal_logs(
+def generate_logs(
     rng: random.Random,
     start: datetime,
     duration_minutes: int,
     requests_per_second: float,
+    incident: Incident | None = None,
 ) -> list[LogEntry]:
-    """Generate healthy logs for the given time period, sorted by time."""
+    """Generate logs for the given time period, sorted by time.
+
+    Pass an incident to make things go wrong during its time window.
+    """
     end = start + timedelta(minutes=duration_minutes)
     entries: list[LogEntry] = []
 
@@ -207,9 +270,9 @@ def generate_normal_logs(
             break
 
         if rng.random() < ORDER_SHARE:
-            entries.extend(simulate_order_request(rng, now))
+            entries.extend(simulate_order_request(rng, now, incident))
         else:
-            entries.extend(simulate_browse_request(rng, now))
+            entries.extend(simulate_browse_request(rng, now, incident))
 
     # Requests overlap in time, so the lines must be sorted into time order.
     entries.sort(key=lambda entry: entry["timestamp"])

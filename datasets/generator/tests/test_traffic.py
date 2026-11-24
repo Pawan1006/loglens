@@ -1,10 +1,10 @@
-"""Tests for the normal traffic generator."""
+"""Tests for the traffic generator (normal traffic, no incident)."""
 
 import random
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
-from traffic import generate_normal_logs
+from traffic import generate_logs
 
 START = datetime(2026, 3, 1, 10, 0, 0, tzinfo=UTC)
 MINUTES = 5
@@ -13,9 +13,9 @@ SERVICES = {"api-gateway", "orders-api", "inventory", "postgres-proxy", "payment
 
 
 def make_logs(seed: int = 1) -> list[dict]:
-    """Helper: generate five minutes of logs with the given seed."""
+    """Helper: generate five minutes of normal logs with the given seed."""
     rng = random.Random(seed)
-    return generate_normal_logs(rng, START, MINUTES, requests_per_second=2.0)
+    return generate_logs(rng, START, MINUTES, requests_per_second=2.0)
 
 
 def test_same_seed_gives_same_logs() -> None:
