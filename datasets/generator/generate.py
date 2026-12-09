@@ -146,33 +146,92 @@ def incident_to_label(incident: Incident) -> dict:
     }
 
 
-def write_labels(
-    path: Path,
-    args: argparse.Namespace,
-    start: datetime,
-    incident: Incident | None,
+def build_labels(
+    scenario: str,
     system: str,
     log_format: str,
-) -> None:
-    """Write the answer key. It lists every incident we injected (maybe none)."""
+    seed: int,
+    start: datetime,
+    minutes: int,
+    rate: float,
+    incident: Incident | None,
+) -> dict:
+    """Build the answer key. It lists every incident we injected (maybe none)."""
     incidents = []
     if incident is not None:
         incidents.append(incident_to_label(incident))
 
-    labels = {
-        "scenario": args.scenario,
+    return {
+        "scenario": scenario,
         "system": system,
         "log_format": log_format,
         "timestamp_has_timezone": log_format != "plain_text",
-        "seed": args.seed,
+        "seed": seed,
         "start": format_timestamp(start),
-        "duration_minutes": args.minutes,
-        "requests_per_second": args.rps,
+        "duration_minutes": minutes,
+        "requests_per_second": rate,
         "incidents": incidents,
     }
+
+
+def write_labels(path: Path, labels: dict) -> None:
+    """Save the answer key as a JSON file."""
     with open(path, "w", encoding="utf-8", newline="\n") as file:
         json.dump(labels, file, indent=2)
         file.write("\n")
+
+
+# ---------------------------------------------------------------------------
+# Creating one dataset
+# ---------------------------------------------------------------------------
+
+
+def create_dataset(
+    scenario: str,
+    seed: int,
+    minutes: int,
+    rate: float,
+    start: datetime,
+    out_base: Path,
+    log_format: str | None = None,
+) -> dict:
+    """Generate one dataset: a log file plus its labels file.
+
+    out_base is the output path without an extension.
+    Returns a dictionary describing what was created.
+    """
+    # Decide what goes wrong (if anything) in this scenario.
+    incident = build_incident(scenario, start, minutes)
+
+    # One random number generator, created from the seed, is used for everything.
+    rng = random.Random(seed)
+
+    # Each scenario belongs to one system. The system decides which logs are simulated.
+    system = SCENARIO_SYSTEMS[scenario]
+    if system == "shop":
+        entries = generate_logs(rng, start, minutes, rate, incident)
+    else:
+        entries = generate_pipeline_logs(rng, start, minutes, rate, incident)
+
+    # The format decides how the entries are written to the file.
+    log_format = log_format or default_format(system)
+    out_base.parent.mkdir(parents=True, exist_ok=True)
+    logs_path = out_base.parent / f"{out_base.name}{FILE_EXTENSIONS[log_format]}"
+    labels_path = out_base.parent / f"{out_base.name}.labels.json"
+
+    WRITERS[log_format](entries, logs_path)
+    labels = build_labels(scenario, system, log_format, seed, start, minutes, rate, incident)
+    write_labels(labels_path, labels)
+
+    return {
+        "scenario": scenario,
+        "system": system,
+        "log_format": log_format,
+        "entries": entries,
+        "incident": incident,
+        "logs_path": logs_path,
+        "labels_path": labels_path,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -197,32 +256,18 @@ def main() -> None:
     if start.tzinfo is None:
         start = start.replace(tzinfo=UTC)
 
-    # Decide what goes wrong (if anything) in this scenario.
-    incident = build_incident(args.scenario, start, args.minutes)
-
-    # One random number generator, created from the seed, is used for everything.
-    rng = random.Random(args.seed)
-
-    # Each scenario belongs to one system. The system decides which logs are simulated.
-    system = SCENARIO_SYSTEMS[args.scenario]
-    if system == "shop":
-        entries = generate_logs(rng, start, args.minutes, args.rps, incident)
-    else:
-        entries = generate_pipeline_logs(rng, start, args.minutes, args.rps, incident)
-
-    # The format decides how the entries are written to the file.
-    log_format = args.format or default_format(system)
-    out_base = Path(args.out)
-    out_base.parent.mkdir(parents=True, exist_ok=True)
-    logs_path = out_base.parent / f"{out_base.name}{FILE_EXTENSIONS[log_format]}"
-    labels_path = out_base.parent / f"{out_base.name}.labels.json"
-
-    WRITERS[log_format](entries, logs_path)
-    write_labels(labels_path, args, start, incident, system, log_format)
+    summary = create_dataset(
+        args.scenario, args.seed, args.minutes, args.rps, start, Path(args.out), args.format
+    )
+    entries = summary["entries"]
+    incident = summary["incident"]
 
     # Print a short summary.
     levels = Counter(entry["level"] for entry in entries)
-    print(f"Scenario: {args.scenario} (system: {system}, format: {log_format})")
+    print(
+        f"Scenario: {summary['scenario']} "
+        f"(system: {summary['system']}, format: {summary['log_format']})"
+    )
     print(f"Generated {len(entries)} log lines")
     for level in ("INFO", "WARN", "ERROR"):
         print(f"  {level:<5}: {levels[level]}")
@@ -232,8 +277,8 @@ def main() -> None:
         print(
             f"Incident   : {format_timestamp(incident.start)} to {format_timestamp(incident.end)}"
         )
-    print(f"Wrote: {logs_path}")
-    print(f"Wrote: {labels_path}")
+    print(f"Wrote: {summary['logs_path']}")
+    print(f"Wrote: {summary['labels_path']}")
 
 
 if __name__ == "__main__":
