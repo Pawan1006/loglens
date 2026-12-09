@@ -9,7 +9,17 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 # The scenarios we can generate. We will add more over time.
-SCENARIOS = ["normal_baseline", "db_timeout"]
+SCENARIOS = ["normal_baseline", "db_timeout", "pipeline_normal", "storage_outage"]
+
+# Which fictional system each scenario belongs to:
+#   "shop"     = an e-commerce web shop, logs written as JSON Lines
+#   "pipeline" = a batch data pipeline, logs written as plain text
+SCENARIO_SYSTEMS = {
+    "normal_baseline": "shop",
+    "db_timeout": "shop",
+    "pipeline_normal": "pipeline",
+    "storage_outage": "pipeline",
+}
 
 
 @dataclass
@@ -18,28 +28,35 @@ class Incident:
 
     name: str
     description: str
-    root_cause_service: str  # the service where the problem really started
+    root_cause_service: str  # the service (or logger) where the problem really started
     root_cause_pattern: str  # text found in the root cause's error messages
     affected_services: list[str]  # every service that shows symptoms
     start: datetime
     end: datetime
-    failure_chance: float  # chance that a database query fails during the incident
+    failure_chance: float  # chance that a risky step (query, upload) fails during the incident
 
     def is_active(self, moment: datetime) -> bool:
         """Is the incident happening at this moment?"""
         return self.start <= moment < self.end
 
 
+def incident_window(start: datetime, duration_minutes: int) -> tuple[datetime, datetime]:
+    """Choose when the incident happens.
+
+    It begins halfway through the dataset and lasts 20% of it (but never less than 2 minutes).
+    """
+    incident_start = start + timedelta(minutes=duration_minutes * 0.5)
+    incident_length = timedelta(minutes=max(2, duration_minutes * 0.2))
+    return incident_start, incident_start + incident_length
+
+
 def build_incident(scenario: str, start: datetime, duration_minutes: int) -> Incident | None:
     """Create the incident for a scenario. Returns None when nothing should go wrong."""
-    if scenario == "normal_baseline":
+    if scenario in ("normal_baseline", "pipeline_normal"):
         return None
 
     if scenario == "db_timeout":
-        # The incident begins halfway through the dataset and lasts 20% of it
-        # (but never less than 2 minutes).
-        incident_start = start + timedelta(minutes=duration_minutes * 0.5)
-        incident_length = timedelta(minutes=max(2, duration_minutes * 0.2))
+        incident_start, incident_end = incident_window(start, duration_minutes)
         return Incident(
             name="db_timeout",
             description="Database connection timeouts cause failed orders",
@@ -53,7 +70,20 @@ def build_incident(scenario: str, start: datetime, duration_minutes: int) -> Inc
                 "payments",  # payments are not reached when orders fail, so volume drops
             ],
             start=incident_start,
-            end=incident_start + incident_length,
+            end=incident_end,
+            failure_chance=0.7,
+        )
+
+    if scenario == "storage_outage":
+        incident_start, incident_end = incident_window(start, duration_minutes)
+        return Incident(
+            name="storage_outage",
+            description="The storage service is unreachable, so batches cannot be saved",
+            root_cause_service="storage.Client",
+            root_cause_pattern="Upload failed after",
+            affected_services=["storage.Client", "ingest.Writer", "scheduler.Scheduler"],
+            start=incident_start,
+            end=incident_end,
             failure_chance=0.7,
         )
 

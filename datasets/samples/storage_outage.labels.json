@@ -1,0 +1,25 @@
+{
+  "scenario": "storage_outage",
+  "system": "pipeline",
+  "log_format": "plain_text",
+  "timestamp_has_timezone": false,
+  "seed": 42,
+  "start": "2026-03-01T10:00:00.000Z",
+  "duration_minutes": 10,
+  "requests_per_second": 0.5,
+  "incidents": [
+    {
+      "name": "storage_outage",
+      "description": "The storage service is unreachable, so batches cannot be saved",
+      "root_cause_service": "storage.Client",
+      "root_cause_pattern": "Upload failed after",
+      "affected_services": [
+        "storage.Client",
+        "ingest.Writer",
+        "scheduler.Scheduler"
+      ],
+      "start": "2026-03-01T10:05:00.000Z",
+      "end": "2026-03-01T10:07:00.000Z"
+    }
+  ]
+}

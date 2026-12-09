@@ -1,5 +1,8 @@
 {
   "scenario": "normal_baseline",
+  "system": "shop",
+  "log_format": "jsonl",
+  "timestamp_has_timezone": true,
   "seed": 42,
   "start": "2026-03-01T10:00:00.000Z",
   "duration_minutes": 5,
