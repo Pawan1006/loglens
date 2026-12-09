@@ -19,6 +19,7 @@ from incidents import Incident
 
 # One log entry is a plain dictionary with these keys:
 #   timestamp, level, service, message, trace_id
+# (trace_id is None for lines that do not belong to a request, such as deployment notices)
 LogEntry = dict
 
 # ---------------------------------------------------------------------------
@@ -36,7 +37,7 @@ SLOW_QUERY_CHANCE = 0.005  # 0.5% of database queries are slow
 SLOW_GATEWAY_CHANCE = 0.003  # 0.3% of requests are noticeably slow
 CARD_DECLINED_CHANCE = 0.02  # 2% of payments are declined (a normal business event)
 
-# How long a request waits for the database before giving up (during an incident)
+# How long a request waits for the database before giving up (during db_timeout)
 DB_TIMEOUT_MS = 5000
 
 
@@ -46,7 +47,7 @@ DB_TIMEOUT_MS = 5000
 
 
 def make_entry(
-    timestamp: datetime, level: str, service: str, message: str, trace_id: str
+    timestamp: datetime, level: str, service: str, message: str, trace_id: str | None
 ) -> LogEntry:
     """Create one log entry."""
     return {
@@ -68,6 +69,11 @@ def random_delay(rng: random.Random, low_ms: int, high_ms: int) -> timedelta:
     return timedelta(milliseconds=rng.randint(low_ms, high_ms))
 
 
+def is_incident_active(incident: Incident | None, name: str, moment: datetime) -> bool:
+    """Is an incident of this kind (name) happening at this moment?"""
+    return incident is not None and incident.name == name and incident.is_active(moment)
+
+
 def database_entries(
     rng: random.Random,
     now: datetime,
@@ -82,8 +88,8 @@ def database_entries(
       - how long the query took (in milliseconds)
       - whether the query failed
     """
-    # During an incident the database is in trouble.
-    if incident is not None and incident.is_active(now):
+    # During the db_timeout incident the database is in trouble.
+    if is_incident_active(incident, "db_timeout", now):
         if rng.random() < incident.failure_chance:
             # The query fails: the app waits for 5 seconds, then gives up.
             message = f"Connection pool exhausted, waiting for a free connection (table={table})"
@@ -138,6 +144,24 @@ def gateway_finished_entry(
 
     message = f"{request_name} completed status={status} in {duration_ms} ms"
     return make_entry(now, level, "api-gateway", message, trace_id)
+
+
+def deployment_entries(incident: Incident | None) -> list[LogEntry]:
+    """Log lines that announce a deployment and its rollback (only for bad_deploy).
+
+    These lines do not belong to any request, so their trace_id is None.
+    """
+    if incident is None or incident.name != "bad_deploy":
+        return []
+
+    started = "Deployment of version 2.4.1 started"
+    finished = "Deployment of version 2.4.1 finished"
+    rolled_back = "Rolled back to version 2.4.0"
+    return [
+        make_entry(incident.start, "INFO", "orders-api", started, None),
+        make_entry(incident.start + timedelta(seconds=5), "INFO", "orders-api", finished, None),
+        make_entry(incident.end, "INFO", "orders-api", rolled_back, None),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -205,12 +229,22 @@ def simulate_order_request(
     message = f"Creating order {order_id} for customer {customer_id}"
     entries.append(make_entry(now, "INFO", "orders-api", message, trace_id))
 
+    # During the bad_deploy incident the new release has a bug.
+    # Some orders fail right here, before they reach inventory, the database or payments.
+    if is_incident_active(incident, "bad_deploy", now) and rng.random() < incident.failure_chance:
+        now += random_delay(rng, 2, 15)
+        message = f"Unexpected null value while calculating total for order {order_id}"
+        entries.append(make_entry(now, "ERROR", "orders-api", message, trace_id))
+        now += random_delay(rng, 2, 15)
+        entries.append(gateway_finished_entry(rng, start, now, request_name, 500, trace_id))
+        return entries
+
     # 3. The inventory service reserves the stock.
     now += random_delay(rng, 2, 15)
     message = f"Reserved {quantity} x {sku} for order {order_id}"
     entries.append(make_entry(now, "INFO", "inventory", message, trace_id))
 
-    # 4. The order is saved in the database (or the database fails during an incident).
+    # 4. The order is saved in the database (or the database fails during db_timeout).
     now += random_delay(rng, 2, 15)
     db_entries, query_ms, db_failed = database_entries(rng, now, "orders", trace_id, incident)
     entries.extend(db_entries)
@@ -273,6 +307,9 @@ def generate_logs(
             entries.extend(simulate_order_request(rng, now, incident))
         else:
             entries.extend(simulate_browse_request(rng, now, incident))
+
+    # Deployment notices (only for the bad_deploy incident; otherwise this adds nothing).
+    entries.extend(deployment_entries(incident))
 
     # Requests overlap in time, so the lines must be sorted into time order.
     entries.sort(key=lambda entry: entry["timestamp"])

@@ -1,0 +1,27 @@
+{
+  "scenario": "bad_deploy",
+  "system": "shop",
+  "log_format": "jsonl",
+  "timestamp_has_timezone": true,
+  "seed": 42,
+  "start": "2026-03-01T10:00:00.000Z",
+  "duration_minutes": 10,
+  "requests_per_second": 1.0,
+  "incidents": [
+    {
+      "name": "bad_deploy",
+      "description": "A faulty release (version 2.4.1) of orders-api fails some orders until it is rolled back",
+      "root_cause_service": "orders-api",
+      "root_cause_pattern": "Unexpected null value",
+      "affected_services": [
+        "orders-api",
+        "api-gateway",
+        "inventory",
+        "postgres-proxy",
+        "payments"
+      ],
+      "start": "2026-03-01T10:05:00.000Z",
+      "end": "2026-03-01T10:07:00.000Z"
+    }
+  ]
+}
