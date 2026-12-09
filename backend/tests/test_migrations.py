@@ -43,8 +43,12 @@ def table_names(database_url: str) -> list[str]:
 EXPECTED_TABLES = {
     "alembic_version",
     "analysis_jobs",
+    "anomalies",
+    "cluster_templates",
+    "error_clusters",
     "log_entries",
     "log_templates",
+    "metric_windows",
     "parse_errors",
     "uploads",
 }
