@@ -46,10 +46,16 @@ EXPECTED_TABLES = {
     "anomalies",
     "cluster_templates",
     "error_clusters",
+    "hypotheses",
+    "incident_anomalies",
+    "incident_clusters",
+    "incidents",
+    "llm_explanations",
     "log_entries",
     "log_templates",
     "metric_windows",
     "parse_errors",
+    "reports",
     "uploads",
 }
 
