@@ -52,3 +52,16 @@ def test_invalid_log_level_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_database_url_defaults_to_a_file_in_the_data_folder() -> None:
+    settings = Settings(_env_file=None)
+
+    assert settings.sqlalchemy_url.startswith("sqlite:///")
+    assert settings.sqlalchemy_url.endswith("/data/loglens.db")
+
+
+def test_database_url_can_be_overridden(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOGLENS_DATABASE_URL", "sqlite:///other.db")
+
+    assert Settings(_env_file=None).sqlalchemy_url == "sqlite:///other.db"

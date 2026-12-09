@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     data_dir: Path = PROJECT_ROOT / "data"
     max_upload_size_mb: int = Field(default=100, gt=0, le=2048)
 
+    # Leave this empty to use a SQLite file inside data_dir (see sqlalchemy_url below).
+    database_url: str | None = None
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _normalize_log_level(cls, value: object) -> object:
@@ -43,6 +46,13 @@ class Settings(BaseSettings):
     def max_upload_size_bytes(self) -> int:
         """Upload limit in bytes, derived from max_upload_size_mb."""
         return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def sqlalchemy_url(self) -> str:
+        """The database address: the configured URL, or a SQLite file in the data folder."""
+        if self.database_url:
+            return self.database_url
+        return f"sqlite:///{(self.data_dir / 'loglens.db').as_posix()}"
 
 
 @lru_cache
