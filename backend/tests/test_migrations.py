@@ -39,12 +39,22 @@ def table_names(database_url: str) -> list[str]:
     return names
 
 
+# Every table the migrations must create.
+EXPECTED_TABLES = {
+    "alembic_version",
+    "analysis_jobs",
+    "log_entries",
+    "log_templates",
+    "parse_errors",
+    "uploads",
+}
+
+
 def test_upgrade_creates_the_tables(database_url: str) -> None:
     command.upgrade(make_alembic_config(database_url), "head")
 
-    names = table_names(database_url)
-    assert "uploads" in names
-    assert "alembic_version" in names
+    # <= means "is a subset of": all expected tables must exist.
+    assert EXPECTED_TABLES <= set(table_names(database_url))
 
 
 def test_models_and_migrations_agree(database_url: str) -> None:
@@ -67,4 +77,5 @@ def test_downgrade_removes_the_tables(database_url: str) -> None:
 
     command.downgrade(config, "base")
 
-    assert "uploads" not in table_names(database_url)
+    # Alembic keeps its own bookkeeping table, so only that one should remain.
+    assert table_names(database_url) == ["alembic_version"]
