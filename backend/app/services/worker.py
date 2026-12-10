@@ -1,0 +1,168 @@
+"""The background worker: picks up queued jobs and runs the analysis pipeline.
+
+The logic is in plain functions (process_next_job, run_pipeline), so tests can run a job
+without any thread. The Worker class only adds the thread that calls process_next_job in a
+loop.
+"""
+
+import logging
+import threading
+from collections.abc import Callable
+from pathlib import Path
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.db.models.analysis_job import AnalysisJob
+from app.db.models.upload import Upload
+from app.parsing.format_detection import UnsupportedFormatError
+from app.services.ingest import ingest_upload
+from app.services.jobs import (
+    claim_next_job,
+    complete_job,
+    fail_job,
+    recover_stuck_jobs,
+    update_progress,
+)
+from app.services.storage import resolve_stored_path
+
+logger = logging.getLogger(__name__)
+
+# How long the worker sleeps when the queue is empty.
+POLL_SECONDS = 1.0
+
+# Shown to the user when something unexpected breaks. The details go to the server log.
+UNEXPECTED_MESSAGE = "An unexpected error stopped the job. Details are in the server log."
+
+
+class JobError(Exception):
+    """A problem that we can explain to the user in plain words."""
+
+
+# --- The stages of the pipeline ---------------------------------------------------------------
+
+
+def parsing_stage(session: Session, job: AnalysisJob, data_dir: Path) -> None:
+    """Read the uploaded file and save its entries (the ingest service does the work)."""
+    upload = session.get(Upload, job.upload_id)
+    if upload is None:
+        raise JobError("The upload no longer exists.")
+
+    path = resolve_stored_path(data_dir, upload.stored_path)
+    if not path.is_file():
+        raise JobError("The uploaded file is missing from storage.")
+
+    result = ingest_upload(session, upload.id, path)
+    if result.status == "failed":
+        raise JobError(
+            f"No log entries could be read from the file ({result.problems} lines could not "
+            "be parsed). See the parse errors of the upload."
+        )
+
+
+# A stage is a function that gets the session, the job and the data folder.
+StageFunction = Callable[[Session, AnalysisJob, Path], None]
+
+# Later milestones add their stages here: features, anomalies, clusters, and so on.
+PIPELINE_STAGES: list[tuple[str, StageFunction]] = [
+    ("parsing", parsing_stage),
+]
+
+
+# --- Running one job -------------------------------------------------------------------------
+
+
+def run_pipeline(session: Session, job: AnalysisJob, data_dir: Path) -> None:
+    """Run every stage in order, recording progress, and mark the job completed."""
+    total = len(PIPELINE_STAGES)
+    for index, (name, stage_function) in enumerate(PIPELINE_STAGES):
+        update_progress(session, job.id, name, 100 * index // total)
+        stage_function(session, job, data_dir)
+    complete_job(session, job.id)
+
+
+def process_next_job(session_factory: sessionmaker[Session], data_dir: Path) -> bool:
+    """Run the oldest queued job, if there is one. Returns True if a job was handled.
+
+    Whatever goes wrong, the job ends as 'failed' with a message, and this function returns
+    normally, so the worker can go on with the next job.
+    """
+    with session_factory() as session:
+        job = claim_next_job(session)
+        if job is None:
+            return False
+
+        job_id = job.id
+        try:
+            run_pipeline(session, job, data_dir)
+        except JobError as error:
+            session.rollback()
+            fail_job(session, job_id, str(error))
+        except UnsupportedFormatError as error:
+            session.rollback()
+            fail_job(session, job_id, f"The file format is not supported: {error}")
+        except Exception:
+            # A bug or a database problem. The user gets a generic message, we get the traceback.
+            logger.exception("Job %s failed unexpectedly", job_id)
+            session.rollback()
+            fail_job(session, job_id, UNEXPECTED_MESSAGE)
+        return True
+
+
+# --- The thread ---------------------------------------------------------------------------------
+
+
+class Worker:
+    """Runs process_next_job in a background thread until it is stopped."""
+
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        data_dir: Path,
+        poll_seconds: float = POLL_SECONDS,
+    ) -> None:
+        self._session_factory = session_factory
+        self._data_dir = data_dir
+        self._poll_seconds = poll_seconds
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    @property
+    def is_running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self) -> None:
+        """Fail the jobs left 'running' by an earlier crash, then start the thread."""
+        if self.is_running:
+            return
+
+        with self._session_factory() as session:
+            recovered = recover_stuck_jobs(session)
+        if recovered:
+            logger.warning("%d job(s) were interrupted by a restart and marked failed", recovered)
+
+        self._stop_event.clear()
+        # daemon=True: the thread never keeps the program alive when the server exits.
+        self._thread = threading.Thread(target=self._loop, name="loglens-worker", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout: float = 10.0) -> None:
+        """Ask the thread to stop and wait for it. A job in progress may need longer."""
+        self._stop_event.set()
+        if self._thread is None:
+            return
+        self._thread.join(timeout)
+        if not self._thread.is_alive():
+            self._thread = None
+
+    def _loop(self) -> None:
+        logger.info("Worker started")
+        while not self._stop_event.is_set():
+            try:
+                did_work = process_next_job(self._session_factory, self._data_dir)
+            except Exception:
+                logger.exception("The worker hit an unexpected error")
+                did_work = False
+
+            if not did_work:  # nothing to do (or something broke): wait before looking again
+                self._stop_event.wait(self._poll_seconds)
+        logger.info("Worker stopped")

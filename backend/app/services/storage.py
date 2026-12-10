@@ -123,3 +123,17 @@ def save_upload(
         size_bytes=size,
         sha256=hasher.hexdigest(),
     )
+
+
+def resolve_stored_path(data_dir: Path, relative_path: str) -> Path:
+    """Turn a stored relative path ("uploads/ab12.upload") into the real file path.
+
+    Raises StorageError if the result would be outside the data folder (for example
+    "../secret.txt" or an absolute path), so a bad database row can never make us read
+    some other file on the disk.
+    """
+    root = data_dir.resolve()
+    path = (root / relative_path).resolve()
+    if not path.is_relative_to(root):
+        raise StorageError("The stored path points outside the data folder.")
+    return path
