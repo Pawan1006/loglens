@@ -222,3 +222,41 @@ def test_read_records_still_handles_structured_files(tmp_path: Path) -> None:
     records = only_records(list(read_records(path, detect_file_format(path))))
 
     assert [r.fields for r in records] == [{"a": 1}, {"a": 2}]
+
+
+def test_thread_in_brackets_and_logger_before_a_dash() -> None:
+    text = "2026-01-01 12:00:00,123 INFO    [worker-1] ingest.Reader - Read 25 records (job=1000)\n"
+
+    records = only_records(parse(text))
+
+    assert records[0].fields == {
+        "timestamp": "2026-01-01 12:00:00,123",
+        "level": "INFO",
+        "service": "ingest.Reader",  # the logger is the service...
+        "thread": "worker-1",  # ...and the bracketed name is kept as the thread
+        "message": "Read 25 records (job=1000)",
+    }
+
+
+def test_logger_before_a_dash_without_a_thread() -> None:
+    records = only_records(parse("2026-01-01 12:00:00 WARNING storage.Client - Upload failed\n"))
+
+    assert records[0].fields["service"] == "storage.Client"
+    assert "thread" not in records[0].fields
+    assert records[0].fields["message"] == "Upload failed"
+
+
+@pytest.mark.parametrize("message", ["Retry - giving up", "disk full - cannot write"])
+def test_a_dash_after_ordinary_words_is_not_a_logger(message: str) -> None:
+    records = only_records(parse(f"2026-01-01 12:00:00 ERROR {message}\n"))
+
+    assert "service" not in records[0].fields
+    assert records[0].fields["message"] == message
+
+
+def test_bracketed_service_stays_a_service_when_no_logger_follows() -> None:
+    records = only_records(parse("2026-01-01 12:00:00 INFO [api] see docs.example.com for help\n"))
+
+    assert records[0].fields["service"] == "api"
+    assert "thread" not in records[0].fields
+    assert records[0].fields["message"] == "see docs.example.com for help"

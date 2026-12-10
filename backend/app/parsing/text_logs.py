@@ -72,6 +72,10 @@ NOT_SERVICE_WORDS = {
 KEY_VALUE = re.compile(r'^(?P<key>[A-Za-z_][\w.\-]*)=(?P<value>"[^"]*"|\S+)\s*')
 
 
+# "ingest.Reader - message": a dotted logger name followed by " - ". The dot is required, so
+# an ordinary message such as "Retry - giving up" is not mistaken for a logger.
+LOGGER_DASH = re.compile(r"^(?P<logger>[A-Za-z_][\w\-]*(?:\.[\w\-]+)+)\s+-\s+")
+
 # --- Parsing one line --------------------------------------------------------------------
 
 
@@ -108,6 +112,16 @@ def parse_header(rest: str) -> dict[str, Any]:
         remaining = strip_separator(remaining[level.end() :])
 
     service, remaining = take_service(remaining)
+
+    # "[worker-1] ingest.Reader - message": the logger names the code that wrote the line, so
+    # it is the better service. A name found before it (the thread) is kept as its own field.
+    logger = LOGGER_DASH.match(remaining)
+    if logger:
+        if service:
+            fields["thread"] = service
+        service = logger["logger"]
+        remaining = remaining[logger.end() :]
+
     if service:
         fields["service"] = service
 
