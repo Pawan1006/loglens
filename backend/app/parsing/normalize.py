@@ -14,6 +14,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.parsing.records import NormalizedEntry, ParseProblem, RawRecord, make_problem
+from app.parsing.redaction import REDACTED_SECRET, is_secret_key, redact_text
 
 # --- Limits (they protect the database from huge values) -------------------------------------
 
@@ -255,7 +256,7 @@ def text_value(value: Any) -> str:
 
 
 def clean_extra(flat: dict[str, Any], consumed: set[str]) -> dict[str, Any]:
-    """The fields we did not use for the standard columns, limited in number and size."""
+    """The fields we did not use for the standard columns: redacted and limited in size."""
     extra: dict[str, Any] = {}
     for key, value in flat.items():
         if key in consumed or value is None or value == "":
@@ -265,10 +266,12 @@ def clean_extra(flat: dict[str, Any], consumed: set[str]) -> dict[str, Any]:
             extra["extra_truncated"] = True
             break
 
-        if isinstance(value, bool | int | float):
+        if is_secret_key(key):  # the field's NAME says "secret", so hide any value
+            extra[key[:100]] = REDACTED_SECRET
+        elif isinstance(value, bool | int | float):
             extra[key[:100]] = value
-        else:  # text, or a list: keep it as (shortened) text
-            extra[key[:100]] = text_value(value)[:MAX_EXTRA_VALUE_CHARS]
+        else:  # text or a list: remove secrets first, then shorten
+            extra[key[:100]] = redact_text(text_value(value))[:MAX_EXTRA_VALUE_CHARS]
     return extra
 
 
@@ -325,8 +328,8 @@ def normalize_record(
     found = find_field(flat, MESSAGE_ALIASES)
     if found:
         consumed.add(found[0])
-        message = text_value(found[1]).rstrip()
-
+        # Redact BEFORE the cut below, so a secret is never cut in half.
+        message = redact_text(text_value(found[1]).rstrip())
     message_truncated = len(message) > MAX_MESSAGE_CHARS
     if message_truncated:
         message = message[:MAX_MESSAGE_CHARS]
