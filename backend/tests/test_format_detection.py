@@ -61,10 +61,10 @@ def test_csv_with_each_delimiter(delimiter: str) -> None:
 
 def test_csv_with_a_quoted_comma() -> None:
     data = (
-        "timestamp,level,service,message\n"
-        '2026-01-01 12:00:00,INFO,api,"started, ok"\n'
-        "2026-01-01 12:00:01,ERROR,db,timeout\n"
-    ).encode()
+        b"timestamp,level,service,message\n"
+        b'2026-01-01 12:00:00,INFO,api,"started, ok"\n'
+        b"2026-01-01 12:00:01,ERROR,db,timeout\n"
+    )
 
     result = detect_format(data)
 
