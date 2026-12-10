@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     data_dir: Path = PROJECT_ROOT / "data"
     max_upload_size_mb: int = Field(default=100, gt=0, le=2048)
 
+    # Start the background worker together with the server.
+    # Set LOGLENS_RUN_WORKER=false to turn it off.
+    run_worker: bool = True
+
     # Leave this empty to use a SQLite file inside data_dir (see sqlalchemy_url below).
     database_url: str | None = None
 

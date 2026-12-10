@@ -1,17 +1,22 @@
 """FastAPI application entry point."""
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.api.deps import get_session_factory
+from app.api.jobs import router as jobs_router
 from app.api.size_limit import upload_size_middleware
 from app.api.uploads import router as uploads_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import setup_logging
 from app.core.middleware import request_id_middleware
+from app.services.worker import Worker
 
 logger = logging.getLogger(__name__)
 
@@ -31,12 +36,33 @@ def health() -> HealthResponse:
     return HealthResponse(status="ok")
 
 
-def create_app() -> FastAPI:
-    """Build the FastAPI application and connect all the parts."""
+def create_app(start_worker: bool = True) -> FastAPI:
+    """Build the FastAPI application and connect all the parts.
+
+    start_worker=False builds an app without the background worker (tests use this).
+    """
     settings = get_settings()
     setup_logging(settings.log_level)
 
-    application = FastAPI(title=settings.app_name, version="0.1.0")
+    # The worker runs only if the caller wants it AND the setting allows it.
+    run_worker = start_worker and settings.run_worker
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        """Start the worker when the server starts and stop it when the server stops."""
+        worker = None
+        if run_worker:
+            worker = Worker(get_session_factory(), settings.data_dir)
+            worker.start()
+        application.state.worker = worker  # None when the worker is off
+
+        try:
+            yield  # the server runs while we are paused here
+        finally:
+            if worker is not None:
+                worker.stop()
+
+    application = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 
     # Run request_id_middleware around every request.
     application.add_middleware(BaseHTTPMiddleware, dispatch=upload_size_middleware)
@@ -48,13 +74,15 @@ def create_app() -> FastAPI:
     # Add our URLs.
     application.include_router(router)
     application.include_router(uploads_router)
+    application.include_router(jobs_router)
 
     logger.info(
-        "%s started (environment=%s, log_level=%s, max_upload_mb=%d)",
+        "%s started (environment=%s, log_level=%s, max_upload_mb=%d, worker=%s)",
         settings.app_name,
         settings.environment,
         settings.log_level,
         settings.max_upload_size_mb,
+        "on" if run_worker else "off",
     )
     return application
 

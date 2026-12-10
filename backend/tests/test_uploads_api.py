@@ -33,7 +33,7 @@ def api(
     monkeypatch.setenv("LOGLENS_MAX_UPLOAD_SIZE_MB", "1")
     get_settings.cache_clear()
 
-    app = create_app()
+    app = create_app(start_worker=False)
     app.dependency_overrides[get_db] = lambda: db_session
     app.dependency_overrides[get_settings] = lambda: settings
     with TestClient(app) as client:
