@@ -25,13 +25,21 @@ def settings(tmp_path: Path) -> Settings:
 
 
 @pytest.fixture
-def api(db_session: Session, settings: Settings) -> Iterator[TestClient]:
-    """A test client whose app uses the test database and the test settings."""
+def api(
+    db_session: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    """A test client whose app uses the test database and the test settings (1 MB limit)."""
+    # The early size check reads the limit from get_settings(), so give it the same 1 MB.
+    monkeypatch.setenv("LOGLENS_MAX_UPLOAD_SIZE_MB", "1")
+    get_settings.cache_clear()
+
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db_session
     app.dependency_overrides[get_settings] = lambda: settings
     with TestClient(app) as client:
         yield client
+
+    get_settings.cache_clear()
 
 
 def upload(
@@ -144,7 +152,7 @@ def test_unknown_upload_returns_404(api: TestClient) -> None:
 
 def test_list_returns_newest_first_and_respects_limit(api: TestClient) -> None:
     for name in ("a.log", "b.log", "c.log"):
-        upload(api, name=name)
+        upload(api, content=name.encode(), name=name)
 
     everything = api.get("/api/v1/uploads").json()
     limited = api.get("/api/v1/uploads", params={"limit": 2}).json()
@@ -158,3 +166,44 @@ def test_list_limit_must_be_at_least_one(api: TestClient) -> None:
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_uploading_the_same_file_twice_returns_the_existing_upload(
+    api: TestClient, db_session: Session, settings: Settings
+) -> None:
+    first = upload(api)
+    second = upload(api)
+
+    assert first.status_code == 201
+    assert second.status_code == 200  # "already have it"
+    assert second.json()["id"] == first.json()["id"]
+    assert count_uploads(db_session) == 1
+    assert len(saved_files(settings)) == 1  # the second copy was removed
+
+
+def test_same_file_with_another_timezone_is_a_new_upload(
+    api: TestClient, db_session: Session, settings: Settings
+) -> None:
+    first = upload(api)
+    second = upload(api, source_timezone="Asia/Kolkata")
+
+    assert second.status_code == 201
+    assert second.json()["id"] != first.json()["id"]
+    assert count_uploads(db_session) == 2
+    assert len(saved_files(settings)) == 2
+
+
+def test_oversized_request_is_rejected_before_it_is_read(
+    api: TestClient, settings: Settings
+) -> None:
+    body = b"x" * (3 * 1024 * 1024)  # 3 MB, but the limit is 1 MB
+
+    response = upload(api, body)
+
+    assert response.status_code == 413
+    error = response.json()["error"]
+    assert error["code"] == "FILE_TOO_LARGE"
+    # The early rejection still carries the request id (this proves the middleware order).
+    assert error["request_id"] == response.headers["x-request-id"]
+    # The streaming check creates the uploads folder before it reads. This one never ran.
+    assert not (settings.data_dir / "uploads").exists()

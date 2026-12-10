@@ -6,6 +6,7 @@ from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.api.size_limit import upload_size_middleware
 from app.api.uploads import router as uploads_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
     application = FastAPI(title=settings.app_name, version="0.1.0")
 
     # Run request_id_middleware around every request.
+    application.add_middleware(BaseHTTPMiddleware, dispatch=upload_size_middleware)
     application.add_middleware(BaseHTTPMiddleware, dispatch=request_id_middleware)
 
     # Make every error use the same JSON format.

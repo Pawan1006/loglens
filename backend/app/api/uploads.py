@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -79,13 +79,17 @@ def check_timezone(name: str) -> None:
 @router.post("", response_model=UploadResponse, status_code=201)
 def create_upload(
     file: Annotated[UploadFile, File(description="The log file (LOG, TXT, JSON or CSV).")],
+    response: Response,
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
     source_timezone: Annotated[str, Form()] = "UTC",
 ) -> Upload:
-    """Save an uploaded log file and record it.
+    """Save an uploaded log file and record it (status 201).
 
     source_timezone is the timezone of timestamps that have none (used when parsing).
+
+    Sending the exact same file with the same source_timezone again does not store a second
+    copy: the existing record is returned with status 200.
     """
     # Check the cheap things first, so a bad request leaves nothing on disk.
     check_timezone(source_timezone)
@@ -98,6 +102,18 @@ def create_upload(
         raise FileTooLarge from None
     except EmptyFileError:
         raise EmptyUpload from None
+
+    # Same bytes and same timezone as an earlier upload? Then keep only the first copy.
+    existing = db.scalar(
+        select(Upload)
+        .where(Upload.sha256 == stored.sha256, Upload.source_timezone == source_timezone)
+        .order_by(Upload.id)
+        .limit(1)
+    )
+    if existing is not None:
+        (settings.data_dir / stored.relative_path).unlink(missing_ok=True)
+        response.status_code = 200  # "already have it", not "created"
+        return existing
 
     upload = Upload(
         filename=stored.filename,
