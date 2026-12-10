@@ -6,6 +6,7 @@ from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.api.uploads import router as uploads_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import setup_logging
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
 
     # Add our URLs.
     application.include_router(router)
+    application.include_router(uploads_router)
 
     logger.info(
         "%s started (environment=%s, log_level=%s, max_upload_mb=%d)",

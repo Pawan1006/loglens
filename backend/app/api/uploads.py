@@ -1,0 +1,136 @@
+"""Endpoints for uploading log files and reading upload records."""
+
+from datetime import datetime
+from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_db
+from app.core.config import Settings, get_settings
+from app.core.errors import AppError
+from app.db.models import Upload
+from app.services.storage import EmptyFileError, FileTooLargeError, save_upload
+
+router = APIRouter(prefix="/api/v1/uploads", tags=["uploads"])
+
+
+# --- Errors specific to uploads (they use the same uniform JSON format as all errors) ---
+
+
+class FileTooLarge(AppError):
+    status_code = 413
+    code = "FILE_TOO_LARGE"
+    default_message = "The file is larger than the allowed upload size."
+
+
+class EmptyUpload(AppError):
+    status_code = 422
+    code = "EMPTY_FILE"
+    default_message = "The uploaded file is empty."
+
+
+class InvalidTimezone(AppError):
+    status_code = 422
+    code = "INVALID_TIMEZONE"
+    default_message = "Unknown timezone. Use a name like 'UTC' or 'Asia/Kolkata'."
+
+
+class UploadNotFound(AppError):
+    status_code = 404
+    code = "UPLOAD_NOT_FOUND"
+    default_message = "No upload with this id."
+
+
+# --- What the API returns ---
+
+
+class UploadResponse(BaseModel):
+    """The public view of an upload. Note: no stored_path, the server's folders stay private."""
+
+    model_config = ConfigDict(from_attributes=True)  # lets Pydantic read a database object
+
+    id: int
+    filename: str
+    size_bytes: int
+    sha256: str
+    format: str | None
+    source_timezone: str
+    status: str
+    created_at: datetime
+
+
+def check_timezone(name: str) -> None:
+    """Raise InvalidTimezone unless the name is a real timezone (e.g. 'Asia/Kolkata')."""
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        raise InvalidTimezone from None
+
+
+# --- Endpoints ---
+# These are plain "def" (not "async def") on purpose: they do blocking file and database
+# work, so FastAPI runs them in a worker thread and the server stays responsive.
+
+
+@router.post("", response_model=UploadResponse, status_code=201)
+def create_upload(
+    file: Annotated[UploadFile, File(description="The log file (LOG, TXT, JSON or CSV).")],
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    source_timezone: Annotated[str, Form()] = "UTC",
+) -> Upload:
+    """Save an uploaded log file and record it.
+
+    source_timezone is the timezone of timestamps that have none (used when parsing).
+    """
+    # Check the cheap things first, so a bad request leaves nothing on disk.
+    check_timezone(source_timezone)
+
+    try:
+        stored = save_upload(
+            file.file, file.filename, settings.data_dir, settings.max_upload_size_bytes
+        )
+    except FileTooLargeError:
+        raise FileTooLarge from None
+    except EmptyFileError:
+        raise EmptyUpload from None
+
+    upload = Upload(
+        filename=stored.filename,
+        stored_path=stored.relative_path,
+        size_bytes=stored.size_bytes,
+        sha256=stored.sha256,
+        source_timezone=source_timezone,
+    )
+    try:
+        db.add(upload)
+        db.commit()
+    except Exception:
+        # The row could not be saved, so do not leave an unreferenced file on disk.
+        (settings.data_dir / stored.relative_path).unlink(missing_ok=True)
+        raise
+    return upload
+
+
+@router.get("/{upload_id}", response_model=UploadResponse)
+def get_upload(upload_id: int, db: Annotated[Session, Depends(get_db)]) -> Upload:
+    """Return one upload record."""
+    upload = db.get(Upload, upload_id)
+    if upload is None:
+        raise UploadNotFound
+    return upload
+
+
+@router.get("", response_model=list[UploadResponse])
+def list_uploads(
+    db: Annotated[Session, Depends(get_db)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[Upload]:
+    """Return upload records, newest first. Use limit and offset to page through them."""
+    query = select(Upload).order_by(Upload.id.desc()).limit(limit).offset(offset)
+    return list(db.scalars(query))
