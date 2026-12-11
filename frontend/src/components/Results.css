@@ -1,0 +1,78 @@
+:root {
+  --warn: #8a5a00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --warn: #ffc857;
+  }
+}
+
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  margin-right: 6px;
+}
+
+.badge-severity-high {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.badge-severity-medium {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.badge-severity-low {
+  color: var(--muted);
+}
+
+.incident-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.incident-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.incident-item[aria-pressed='true'] {
+  border-color: #2563eb;
+}
+
+.incident-title {
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+.hypothesis {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+
+.hypothesis h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.signals {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}

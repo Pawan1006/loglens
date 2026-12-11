@@ -1,0 +1,41 @@
+/* A hint placed directly in a card gets some room below it. */
+.card > .hint {
+  margin-bottom: 12px;
+}
+
+.explanation h3 {
+  margin: 16px 0 4px;
+  font-size: 1rem;
+}
+
+.explanation-list {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.evidence-ids {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-left: 6px;
+}
+
+.explanation details {
+  margin-top: 16px;
+}
+
+.explanation summary {
+  cursor: pointer;
+}
+
+/* The AI paragraph is visually separate, so it is never mistaken for the evidence. */
+.ai-box {
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 16px;
+}
+
+.ai-label {
+  font-weight: 600;
+  margin: 0 0 8px;
+}

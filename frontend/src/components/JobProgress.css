@@ -1,0 +1,9 @@
+.job progress {
+  width: 100%;
+  height: 12px;
+}
+
+.job-status {
+  margin: 0 0 8px;
+  font-weight: 600;
+}

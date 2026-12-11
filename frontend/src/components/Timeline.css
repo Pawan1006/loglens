@@ -1,0 +1,179 @@
+/* Series colors: slots 1 and 2 of the validated palette, in light and dark. */
+.timeline {
+  --series-1: #257de0;
+  --series-2: #f47230;
+}
+
+@media (prefers-color-scheme: dark) {
+  .timeline {
+    --series-1: #338ced;
+    --series-2: #e76624;
+  }
+}
+
+.legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 0;
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.swatch-errors {
+  background: var(--series-1);
+  border-radius: 3px 3px 0 0;
+}
+
+.swatch-anomaly {
+  background: var(--series-2);
+  border-radius: 50%;
+}
+
+.swatch-incident {
+  background: var(--muted);
+  opacity: 0.25;
+}
+
+.chart-wrap {
+  position: relative;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.grid-line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.axis-line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.axis-text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.incident-band {
+  fill: var(--muted);
+  opacity: 0.15;
+}
+
+.bar {
+  fill: var(--series-1);
+}
+
+.bar-hot {
+  filter: brightness(1.2);
+}
+
+/* The 2px ring in the page color keeps a dot readable where it touches something. */
+.anomaly-dot {
+  fill: var(--series-2);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+/* An invisible area per window, much bigger than the column: this is what you hover or focus. */
+.hit {
+  fill: transparent;
+}
+
+.hit:hover {
+  fill: var(--muted);
+  fill-opacity: 0.08;
+}
+
+.hit:focus {
+  outline: 2px solid #2563eb;
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  z-index: 1;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip-time {
+  margin: 0 0 4px;
+  color: var(--muted);
+}
+
+.tooltip-row {
+  margin: 2px 0;
+}
+
+.tooltip-row strong {
+  font-size: 1rem;
+}
+
+/* A short line, not a box, marks a series inside the tooltip. */
+.key {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.key-errors {
+  background: var(--series-1);
+}
+
+.key-anomaly {
+  background: var(--series-2);
+}
+
+.chart-table {
+  margin-top: 12px;
+}
+
+.chart-table summary {
+  cursor: pointer;
+}
+
+.table-scroll {
+  max-height: 240px;
+  overflow: auto;
+  margin-top: 8px;
+}
+
+.chart-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.chart-table th,
+.chart-table td {
+  padding: 4px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}

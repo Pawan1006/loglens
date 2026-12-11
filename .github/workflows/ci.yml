@@ -42,3 +42,35 @@ jobs:
 
       - name: Run tests (pytest)
         run: pytest -v
+
+  frontend:
+    # A second, separate machine: the two jobs run side by side.
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm                                       # reuse downloaded packages next time
+          cache-dependency-path: frontend/package-lock.json
+
+      # "npm ci" installs exactly what package-lock.json says, so CI matches your computer.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check code for problems (eslint)
+        run: npm run lint
+
+      - name: Run tests (vitest)
+        run: npm test
+
+      - name: Build (typescript + vite)
+        run: npm run build
