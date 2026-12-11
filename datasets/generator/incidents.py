@@ -9,7 +9,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 # The scenarios we can generate. We will add more over time.
-SCENARIOS = ["normal_baseline", "db_timeout", "bad_deploy", "pipeline_normal", "storage_outage"]
+SCENARIOS = [
+    "normal_baseline",
+    "db_timeout",
+    "bad_deploy",
+    "pipeline_normal",
+    "storage_outage",
+    "memory_leak",
+]
 
 # Which fictional system each scenario belongs to:
 #   "shop"     = an e-commerce web shop, logs written as JSON Lines
@@ -20,6 +27,7 @@ SCENARIO_SYSTEMS = {
     "bad_deploy": "shop",
     "pipeline_normal": "pipeline",
     "storage_outage": "pipeline",
+    "memory_leak": "shop",
 }
 
 
@@ -40,6 +48,16 @@ class Incident:
         """Is the incident happening at this moment?"""
         return self.start <= moment < self.end
 
+    def progress(self, moment: datetime) -> float:
+        """How far into the incident we are: 0.0 at its start, 1.0 at its end.
+
+        Used by problems that grow slowly, like a memory leak. Outside the incident the
+        value is cut to 0.0 or 1.0.
+        """
+        total = (self.end - self.start).total_seconds()
+        elapsed = (moment - self.start).total_seconds()
+        return min(1.0, max(0.0, elapsed / total))
+
 
 def incident_window(start: datetime, duration_minutes: int) -> tuple[datetime, datetime]:
     """Choose when the incident happens.
@@ -48,6 +66,16 @@ def incident_window(start: datetime, duration_minutes: int) -> tuple[datetime, d
     """
     incident_start = start + timedelta(minutes=duration_minutes * 0.5)
     incident_length = timedelta(minutes=max(2, duration_minutes * 0.2))
+    return incident_start, incident_start + incident_length
+
+
+def leak_window(start: datetime, duration_minutes: int) -> tuple[datetime, datetime]:
+    """Choose when a memory leak happens. A leak needs time to grow.
+
+    It begins 30% into the dataset and lasts half of it (but never less than 2 minutes).
+    """
+    incident_start = start + timedelta(minutes=duration_minutes * 0.3)
+    incident_length = timedelta(minutes=max(2, duration_minutes * 0.5))
     return incident_start, incident_start + incident_length
 
 
@@ -106,6 +134,20 @@ def build_incident(scenario: str, start: datetime, duration_minutes: int) -> Inc
             start=incident_start,
             end=incident_end,
             failure_chance=0.7,
+        )
+
+    if scenario == "memory_leak":
+        incident_start, incident_end = leak_window(start, duration_minutes)
+        return Incident(
+            name="memory_leak",
+            description="orders-api slowly runs out of memory: garbage collection pauses get "
+            "more frequent until orders crash and the service restarts",
+            root_cause_service="orders-api",
+            root_cause_pattern="Garbage collection pause",
+            affected_services=["orders-api", "api-gateway"],
+            start=incident_start,
+            end=incident_end,
+            failure_chance=0.5,  # chance that an order crashes at the very end of the leak
         )
 
     raise ValueError(f"Unknown scenario: {scenario}")

@@ -41,6 +41,10 @@ CARD_DECLINED_CHANCE = 0.02  # 2% of payments are declined (a normal business ev
 DB_TIMEOUT_MS = 5000
 
 
+# During a memory leak, orders start to crash once this share of the leak has passed.
+LEAK_CRASH_START = 0.85
+
+
 # ---------------------------------------------------------------------------
 # Small helper functions
 # ---------------------------------------------------------------------------
@@ -146,6 +150,50 @@ def gateway_finished_entry(
     return make_entry(now, level, "api-gateway", message, trace_id)
 
 
+def memory_leak_entries(
+    rng: random.Random, now: datetime, incident: Incident | None, trace_id: str
+) -> tuple[list[LogEntry], bool]:
+    """Log lines from a leaking orders-api. Returns the entries and whether the order crashed.
+
+    The leak grows slowly. The further into the incident, the more often a request is
+    delayed by a long garbage collection pause (the memory is almost full). In the last
+    part, some orders crash with an out-of-memory error.
+
+    Outside the leak nothing happens and no random numbers are used, so the logs of the
+    other scenarios stay exactly as they were.
+    """
+    if not is_incident_active(incident, "memory_leak", now):
+        return [], False
+
+    progress = incident.progress(now)
+    entries = []
+
+    # The chance of a warning grows from 0 to 1 over the incident.
+    if rng.random() < progress:
+        heap_percent = int(50 + 45 * progress)
+        pause_ms = int(100 + 1900 * progress) + rng.randint(0, 100)
+        message = f"Garbage collection pause {pause_ms} ms (heap usage {heap_percent}%)"
+        entries.append(make_entry(now, "WARN", "orders-api", message, trace_id))
+
+    # The chance of a crash is 0 until LEAK_CRASH_START, then grows to failure_chance.
+    late = max(0.0, progress - LEAK_CRASH_START) / (1 - LEAK_CRASH_START)
+    if rng.random() < incident.failure_chance * late:
+        message = "OutOfMemoryError: Java heap space (heap usage 99%)"
+        entries.append(make_entry(now, "ERROR", "orders-api", message, trace_id))
+        return entries, True
+
+    return entries, False
+
+
+def restart_entries(incident: Incident | None) -> list[LogEntry]:
+    """The restart notice that ends a memory leak (only for memory_leak)."""
+    if incident is None or incident.name != "memory_leak":
+        return []
+
+    message = "Service restarted after running out of memory"
+    return [make_entry(incident.end, "INFO", "orders-api", message, None)]
+
+
 def deployment_entries(incident: Incident | None) -> list[LogEntry]:
     """Log lines that announce a deployment and its rollback (only for bad_deploy).
 
@@ -239,6 +287,15 @@ def simulate_order_request(
         entries.append(gateway_finished_entry(rng, start, now, request_name, 500, trace_id))
         return entries
 
+    # During the memory_leak incident orders-api reports garbage collection pauses,
+    # and near the end some orders crash.
+    leak_entries, out_of_memory = memory_leak_entries(rng, now, incident, trace_id)
+    entries.extend(leak_entries)
+    if out_of_memory:
+        now += random_delay(rng, 2, 15)
+        entries.append(gateway_finished_entry(rng, start, now, request_name, 500, trace_id))
+        return entries
+    
     # 3. The inventory service reserves the stock.
     now += random_delay(rng, 2, 15)
     message = f"Reserved {quantity} x {sku} for order {order_id}"
@@ -310,6 +367,7 @@ def generate_logs(
 
     # Deployment notices (only for the bad_deploy incident; otherwise this adds nothing).
     entries.extend(deployment_entries(incident))
+    entries.extend(restart_entries(incident))
 
     # Requests overlap in time, so the lines must be sorted into time order.
     entries.sort(key=lambda entry: entry["timestamp"])

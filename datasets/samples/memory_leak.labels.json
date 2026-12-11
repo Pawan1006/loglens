@@ -1,0 +1,24 @@
+{
+  "scenario": "memory_leak",
+  "system": "shop",
+  "log_format": "jsonl",
+  "timestamp_has_timezone": true,
+  "seed": 42,
+  "start": "2026-03-01T10:00:00.000Z",
+  "duration_minutes": 10,
+  "requests_per_second": 1.0,
+  "incidents": [
+    {
+      "name": "memory_leak",
+      "description": "orders-api slowly runs out of memory: garbage collection pauses get more frequent until orders crash and the service restarts",
+      "root_cause_service": "orders-api",
+      "root_cause_pattern": "Garbage collection pause",
+      "affected_services": [
+        "orders-api",
+        "api-gateway"
+      ],
+      "start": "2026-03-01T10:03:00.000Z",
+      "end": "2026-03-01T10:08:00.000Z"
+    }
+  ]
+}
