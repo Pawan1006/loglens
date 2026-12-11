@@ -48,7 +48,7 @@ def test_the_default_window_is_one_minute(db_session: Session, tmp_path: Path) -
     job = run_job(db_session, tmp_path)
 
     assert job.status == "completed"
-    assert job.parameters == {"window_seconds": 60}  # the value used is written down
+    assert job.parameters["window_seconds"] == 60  # the value used is written down
     rows = windows_of(db_session, job)
     assert [row.window_start.minute for row in rows] == [0, 1, 2]
     assert [row.entry_count for row in rows] == [2, 0, 1]

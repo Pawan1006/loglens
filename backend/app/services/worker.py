@@ -12,6 +12,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.anomaly.robust_zscore import DEFAULT_THRESHOLD
 from app.db.models.analysis_job import AnalysisJob
 from app.db.models.upload import Upload
 from app.features.windows import (
@@ -21,6 +22,7 @@ from app.features.windows import (
     TooManyWindowsError,
 )
 from app.parsing.format_detection import UnsupportedFormatError
+from app.services.anomalies import DETECTOR_NAME, save_anomalies
 from app.services.features import save_windows
 from app.services.ingest import ingest_upload
 from app.services.jobs import (
@@ -89,6 +91,19 @@ def features_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None:
         raise JobError(str(error)) from None
 
 
+def anomalies_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None:
+    """Find windows where a service behaved unusually and store them."""
+    # Write down the settings used, so the result can be reproduced.
+    job.parameters = {
+        **(job.parameters or {}),
+        "detector": DETECTOR_NAME,
+        "anomaly_threshold": DEFAULT_THRESHOLD,
+    }
+    session.commit()
+
+    save_anomalies(session, job, DEFAULT_THRESHOLD)
+
+
 # A stage is a function that gets the session, the job and the data folder.
 StageFunction = Callable[[Session, AnalysisJob, Path], None]
 
@@ -96,6 +111,7 @@ StageFunction = Callable[[Session, AnalysisJob, Path], None]
 PIPELINE_STAGES: list[tuple[str, StageFunction]] = [
     ("parsing", parsing_stage),
     ("features", features_stage),
+    ("anomalies", anomalies_stage),
 ]
 
 
