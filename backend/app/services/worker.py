@@ -23,6 +23,7 @@ from app.features.windows import (
     TooManyWindowsError,
 )
 from app.parsing.format_detection import UnsupportedFormatError
+from app.ranking.scoring import ONSET_SCALE_SECONDS, SIGNAL_WEIGHTS
 from app.services.anomalies import DETECTOR_NAME, save_anomalies
 from app.services.clusters import ALGORITHM_NAME, save_clusters
 from app.services.features import save_windows
@@ -35,6 +36,7 @@ from app.services.jobs import (
     recover_stuck_jobs,
     update_progress,
 )
+from app.services.ranking import rank_incidents
 from app.services.storage import resolve_stored_path
 from app.services.templates import assign_templates
 
@@ -142,7 +144,20 @@ def correlation_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> No
     build_incidents(session, job, MAX_GAP_WINDOWS)
 
 
-# Later milestones add their stages here: root cause ranking, and so on.
+def ranking_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None:
+    """Rank the services of each incident as hypotheses about where it started."""
+    # Write down the settings used, so the result can be reproduced.
+    job.parameters = {
+        **(job.parameters or {}),
+        "ranking_weights": SIGNAL_WEIGHTS,
+        "ranking_onset_scale_seconds": ONSET_SCALE_SECONDS,
+    }
+    session.commit()
+
+    rank_incidents(session, job)
+
+
+# Later milestones add their stages here: the LLM explanation, and so on.
 PIPELINE_STAGES: list[tuple[str, StageFunction]] = [
     ("parsing", parsing_stage),
     ("templates", templates_stage),
@@ -150,6 +165,7 @@ PIPELINE_STAGES: list[tuple[str, StageFunction]] = [
     ("features", features_stage),
     ("anomalies", anomalies_stage),
     ("correlation", correlation_stage),
+    ("ranking", ranking_stage),
 ]
 
 
