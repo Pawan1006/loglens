@@ -24,7 +24,7 @@ from app.features.windows import (
 )
 from app.parsing.format_detection import UnsupportedFormatError
 from app.ranking.scoring import ONSET_SCALE_SECONDS, SIGNAL_WEIGHTS
-from app.services.anomalies import DETECTOR_NAME, save_anomalies
+from app.services.anomalies import DETECTOR_NAME, MIN_WINDOW_COVERAGE, save_anomalies
 from app.services.clusters import ALGORITHM_NAME, save_clusters
 from app.services.features import save_windows
 from app.services.incidents import MAX_GAP_WINDOWS, build_incidents
@@ -122,6 +122,7 @@ def anomalies_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None
         **(job.parameters or {}),
         "detector": DETECTOR_NAME,
         "anomaly_threshold": DEFAULT_THRESHOLD,
+        "min_window_coverage": MIN_WINDOW_COVERAGE,
     }
     session.commit()
 
