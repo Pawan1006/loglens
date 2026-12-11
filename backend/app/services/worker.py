@@ -13,6 +13,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.anomaly.robust_zscore import DEFAULT_THRESHOLD
+from app.clustering.agglomerative import DEFAULT_DISTANCE_THRESHOLD
 from app.db.models.analysis_job import AnalysisJob
 from app.db.models.upload import Upload
 from app.features.windows import (
@@ -23,6 +24,7 @@ from app.features.windows import (
 )
 from app.parsing.format_detection import UnsupportedFormatError
 from app.services.anomalies import DETECTOR_NAME, save_anomalies
+from app.services.clusters import ALGORITHM_NAME, save_clusters
 from app.services.features import save_windows
 from app.services.ingest import ingest_upload
 from app.services.jobs import (
@@ -33,6 +35,7 @@ from app.services.jobs import (
     update_progress,
 )
 from app.services.storage import resolve_stored_path
+from app.services.templates import assign_templates
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +71,11 @@ def parsing_stage(session: Session, job: AnalysisJob, data_dir: Path) -> None:
         )
 
 
+def templates_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None:
+    """Group the log messages into templates (the same sentence with variable parts masked)."""
+    assign_templates(session, job.upload_id)
+
+
 def features_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None:
     """Count what each service logged in each time window."""
     parameters = dict(job.parameters or {})
@@ -91,6 +99,19 @@ def features_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None:
         raise JobError(str(error)) from None
 
 
+def clusters_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None:
+    """Group the templates of warnings and errors into error clusters."""
+    # Write down the settings used, so the result can be reproduced.
+    job.parameters = {
+        **(job.parameters or {}),
+        "cluster_algorithm": ALGORITHM_NAME,
+        "cluster_distance_threshold": DEFAULT_DISTANCE_THRESHOLD,
+    }
+    session.commit()
+
+    save_clusters(session, job, DEFAULT_DISTANCE_THRESHOLD)
+
+
 def anomalies_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None:
     """Find windows where a service behaved unusually and store them."""
     # Write down the settings used, so the result can be reproduced.
@@ -110,6 +131,8 @@ StageFunction = Callable[[Session, AnalysisJob, Path], None]
 # Later milestones add their stages here: features, anomalies, clusters, and so on.
 PIPELINE_STAGES: list[tuple[str, StageFunction]] = [
     ("parsing", parsing_stage),
+    ("templates", templates_stage),
+    ("clusters", clusters_stage),
     ("features", features_stage),
     ("anomalies", anomalies_stage),
 ]
