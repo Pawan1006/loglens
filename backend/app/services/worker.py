@@ -14,7 +14,14 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models.analysis_job import AnalysisJob
 from app.db.models.upload import Upload
+from app.features.windows import (
+    DEFAULT_WINDOW_SECONDS,
+    MAX_WINDOW_SECONDS,
+    MIN_WINDOW_SECONDS,
+    TooManyWindowsError,
+)
 from app.parsing.format_detection import UnsupportedFormatError
+from app.services.features import save_windows
 from app.services.ingest import ingest_upload
 from app.services.jobs import (
     claim_next_job,
@@ -59,12 +66,36 @@ def parsing_stage(session: Session, job: AnalysisJob, data_dir: Path) -> None:
         )
 
 
+def features_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None:
+    """Count what each service logged in each time window."""
+    parameters = dict(job.parameters or {})
+    window_seconds = parameters.get("window_seconds", DEFAULT_WINDOW_SECONDS)
+
+    # The value comes from the database, so check it again (a bool is not a number here).
+    is_whole_number = isinstance(window_seconds, int) and not isinstance(window_seconds, bool)
+    if not is_whole_number or not MIN_WINDOW_SECONDS <= window_seconds <= MAX_WINDOW_SECONDS:
+        raise JobError(
+            "window_seconds must be a whole number between "
+            f"{MIN_WINDOW_SECONDS} and {MAX_WINDOW_SECONDS}."
+        )
+
+    # Write down the value that is really used, so the result can be reproduced.
+    job.parameters = {**parameters, "window_seconds": window_seconds}
+    session.commit()
+
+    try:
+        save_windows(session, job, window_seconds)
+    except TooManyWindowsError as error:
+        raise JobError(str(error)) from None
+
+
 # A stage is a function that gets the session, the job and the data folder.
 StageFunction = Callable[[Session, AnalysisJob, Path], None]
 
 # Later milestones add their stages here: features, anomalies, clusters, and so on.
 PIPELINE_STAGES: list[tuple[str, StageFunction]] = [
     ("parsing", parsing_stage),
+    ("features", features_stage),
 ]
 
 
