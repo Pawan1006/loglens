@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     # Leave this empty to use a SQLite file inside data_dir (see sqlalchemy_url below).
     database_url: str | None = None
 
+    # The local LLM (Ollama). It is used only when an explanation is requested with the LLM on.
+    # The model name is a setting because the model can be swapped later (check its license).
+    ollama_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3.2:3b"
+    ollama_timeout_seconds: float = Field(default=120.0, gt=0, le=1800)
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _normalize_log_level(cls, value: object) -> object:
