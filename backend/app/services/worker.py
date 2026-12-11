@@ -26,6 +26,7 @@ from app.parsing.format_detection import UnsupportedFormatError
 from app.services.anomalies import DETECTOR_NAME, save_anomalies
 from app.services.clusters import ALGORITHM_NAME, save_clusters
 from app.services.features import save_windows
+from app.services.incidents import MAX_GAP_WINDOWS, build_incidents
 from app.services.ingest import ingest_upload
 from app.services.jobs import (
     claim_next_job,
@@ -128,13 +129,27 @@ def anomalies_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None
 # A stage is a function that gets the session, the job and the data folder.
 StageFunction = Callable[[Session, AnalysisJob, Path], None]
 
-# Later milestones add their stages here: features, anomalies, clusters, and so on.
+
+def correlation_stage(session: Session, job: AnalysisJob, _data_dir: Path) -> None:
+    """Group the anomalies into incidents."""
+    # Write down the setting used, so the result can be reproduced.
+    job.parameters = {
+        **(job.parameters or {}),
+        "incident_max_gap_windows": MAX_GAP_WINDOWS,
+    }
+    session.commit()
+
+    build_incidents(session, job, MAX_GAP_WINDOWS)
+
+
+# Later milestones add their stages here: root cause ranking, and so on.
 PIPELINE_STAGES: list[tuple[str, StageFunction]] = [
     ("parsing", parsing_stage),
     ("templates", templates_stage),
     ("clusters", clusters_stage),
     ("features", features_stage),
     ("anomalies", anomalies_stage),
+    ("correlation", correlation_stage),
 ]
 
 

@@ -28,3 +28,7 @@ class Incident(Base):
 
     # A list of service names, e.g. ["db", "gateway"].
     affected_services: Mapped[list | None] = mapped_column(JSON, nullable=True)
+
+    # What supports the incident: who showed trouble first, which clusters, trace order.
+    # Filled in M9, used by the root cause ranking in M10.
+    evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
