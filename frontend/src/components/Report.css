@@ -1,0 +1,28 @@
+.report-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0 0;
+}
+
+.report-links a {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.report-links a:hover {
+  border-color: var(--text);
+}
+
+.report-links a:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.report-links .main-link {
+  font-weight: 600;
+}

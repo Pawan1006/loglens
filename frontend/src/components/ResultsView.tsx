@@ -4,6 +4,7 @@ import { useLoad } from '../hooks/useLoad'
 import ExplanationPanel from './ExplanationPanel'
 import IncidentDetail from './IncidentDetail'
 import IncidentList from './IncidentList'
+import ReportActions from './ReportActions'
 import './Results.css'
 import TimelineChart from './TimelineChart'
 
@@ -11,8 +12,8 @@ interface ResultsViewProps {
   jobId: number
 }
 
-// The results of one finished job: the timeline, the incidents, and the detail of the selected one.
-// The parent gives it key={jobId}, so a new job starts with a fresh view.
+// The results of one finished job: the report links, the timeline, the incidents, and the
+// detail of the selected one. The parent gives it key={jobId}, so a new job starts fresh.
 function ResultsView({ jobId }: ResultsViewProps) {
   const load = useCallback(() => getIncidents(jobId), [jobId])
   const incidents = useLoad(load)
@@ -26,6 +27,7 @@ function ResultsView({ jobId }: ResultsViewProps) {
 
   return (
     <>
+      <ReportActions jobId={jobId} />
       <TimelineChart jobId={jobId} />
 
       <section className="card">

@@ -4,7 +4,7 @@
 
 import type { ApiErrorBody, ExplanationResponse, Health, Job, Upload } from './types'
 
-const API_PREFIX = '/api/v1'
+export const API_PREFIX = '/api/v1'
 
 /** An error from the API, with the backend's error code (such as INCIDENT_NOT_FOUND). */
 export class ApiError extends Error {

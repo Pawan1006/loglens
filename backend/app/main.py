@@ -11,6 +11,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.api.deps import get_session_factory
 from app.api.explanations import router as explanations_router
 from app.api.jobs import router as jobs_router
+from app.api.reports import router as reports_router
 from app.api.results import router as results_router
 from app.api.size_limit import upload_size_middleware
 from app.api.uploads import router as uploads_router
@@ -79,6 +80,7 @@ def create_app(start_worker: bool = True) -> FastAPI:
     application.include_router(jobs_router)
     application.include_router(explanations_router)
     application.include_router(results_router)
+    application.include_router(reports_router)
 
     logger.info(
         "%s started (environment=%s, log_level=%s, max_upload_mb=%d, worker=%s)",
