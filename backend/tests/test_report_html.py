@@ -71,8 +71,10 @@ def test_shows_the_ai_paragraph_only_when_there_is_one() -> None:
 
 
 def test_escapes_untrusted_text() -> None:
-    title = "<script>alert(1)</script> \"><img src=x onerror=alert(1)>"
-    report = make_report(incidents=[make_incident(title=title)], anomalies=[make_anomaly("<b>x</b>")])
+    title = '<script>alert(1)</script> "><img src=x onerror=alert(1)>'
+    report = make_report(
+        incidents=[make_incident(title=title)], anomalies=[make_anomaly("<b>x</b>")]
+    )
     report.upload.filename = "</title><script>alert(2)</script>"
     html = render_html(report)
 

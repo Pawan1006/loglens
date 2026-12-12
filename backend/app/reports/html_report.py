@@ -145,8 +145,10 @@ def _head(title: str) -> list[str]:
 def _header(report: ReportData) -> list[str]:
     return [
         f"<h1>LogLens report: {esc(report.upload.filename)}</h1>",
-        '<p class="notice">This report lists <em>ranked hypotheses</em> found by automated '
-        "analysis. They show where to look first. They are not proof of a cause.</p>",
+        (
+            '<p class="notice">This report lists <em>ranked hypotheses</em> found by automated '
+            "analysis. They show where to look first. They are not proof of a cause.</p>"
+        ),
     ]
 
 
@@ -171,7 +173,10 @@ def _summary(report: ReportData) -> list[str]:
     )
     rows = [
         ("File", file_text),
-        ("File fingerprint (SHA-256, first 16 characters)", f"<code>{esc(upload.sha256[:16])}</code>"),
+        (
+            "File fingerprint (SHA-256, first 16 characters)",
+            f"<code>{esc(upload.sha256[:16])}</code>",
+        ),
         ("Analysis", esc(f"job {job.id}, {window}, finished {finished}")),
         ("Log covers", esc(covers)),
         ("Found", esc(f"{entries} in {windows}, {anomalies}, {incidents}")),
@@ -186,8 +191,10 @@ def _summary(report: ReportData) -> list[str]:
 def _timeline(report: ReportData) -> list[str]:
     return [
         "<h2>Timeline</h2>",
-        '<p class="notice">Errors per window, all services together. Times are UTC. '
-        "Hover over a marked window to see its numbers; the tables below hold the same data.</p>",
+        (
+            '<p class="notice">Errors per window, all services together. Times are UTC. '
+            "Hover over a marked window to see its numbers; the tables below hold the same data.</p>"
+        ),
         '<ul class="legend">',
         '<li><span class="swatch swatch-errors"></span>Errors in the window</li>',
         '<li><span class="swatch swatch-anomaly"></span>Window with an anomaly</li>',
@@ -218,8 +225,10 @@ def _incident(number: int, item: ReportIncident) -> list[str]:
         f"<h3>Incident {number}: {esc(detail.title)}</h3>",
         '<dl class="summary">',
         f"<dt>Severity</dt><dd>{_badge(detail.severity, detail.severity)}</dd>",
-        f"<dt>Time</dt><dd>{esc(format_time(detail.start_time))} to "
-        f"{esc(format_time(detail.end_time))}</dd>",
+        (
+            f"<dt>Time</dt><dd>{esc(format_time(detail.start_time))} to "
+            f"{esc(format_time(detail.end_time))}</dd>"
+        ),
         f"<dt>Affected services</dt><dd>{_code_list(detail.affected_services)}</dd>",
         "</dl>",
     ]
@@ -307,8 +316,10 @@ def _anomalies(report: ReportData) -> list[str]:
         return [*lines, "<p>No anomalies were found.</p>"]
     lines += [
         "<table>",
-        "<tr><th>Window start</th><th>Service</th><th>Metric</th>"
-        '<th class="num">Observed</th><th class="num">Normal about</th><th>Severity</th></tr>',
+        (
+            "<tr><th>Window start</th><th>Service</th><th>Metric</th>"
+            '<th class="num">Observed</th><th class="num">Normal about</th><th>Severity</th></tr>'
+        ),
     ]
     for anomaly in anomalies[:MAX_TABLE_ROWS]:
         lines.append(
@@ -331,8 +342,10 @@ def _windows(report: ReportData) -> list[str]:
         return [*lines, "<p>No window had errors or anomalies.</p>"]
     lines += [
         "<table>",
-        '<tr><th>Window start</th><th class="num">Log entries</th><th class="num">Errors</th>'
-        '<th class="num">Warnings</th><th class="num">Anomalies</th></tr>',
+        (
+            '<tr><th>Window start</th><th class="num">Log entries</th><th class="num">Errors</th>'
+            '<th class="num">Warnings</th><th class="num">Anomalies</th></tr>'
+        ),
     ]
     for point, anomaly_count in rows[:MAX_TABLE_ROWS]:
         lines.append(
@@ -351,8 +364,10 @@ def _how_to_read() -> list[str]:
         "<h2>How to read this report</h2>",
         "<ul>",
         "<li>An incident groups anomalies that happened close together in time.</li>",
-        "<li>Hypotheses are ranked by a score. The score adds up the signals shown under each "
-        "hypothesis (value &times; weight = contribution).</li>",
+        (
+            "<li>Hypotheses are ranked by a score. The score adds up the signals shown under each "
+            "hypothesis (value &times; weight = contribution).</li>"
+        ),
         "<li>Evidence ids such as E1 point to the facts listed under the explanation.</li>",
     ]
     lines += [f"<li>{esc(item)}</li>" for item in LIMITATIONS]

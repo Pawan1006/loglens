@@ -109,8 +109,10 @@ def render_timeline_svg(report: ReportData) -> str:
         "The tables below hold the same numbers."
     )
     parts = [
-        f'<svg class="chart" viewBox="0 0 {WIDTH} {HEIGHT}" role="img" '
-        'aria-labelledby="chart-title chart-desc" xmlns="http://www.w3.org/2000/svg">',
+        (
+            f'<svg class="chart" viewBox="0 0 {WIDTH} {HEIGHT}" role="img" '
+            'aria-labelledby="chart-title chart-desc" xmlns="http://www.w3.org/2000/svg">'
+        ),
         '<title id="chart-title">Errors per time window</title>',
         f'<desc id="chart-desc">{escape(description)}</desc>',
     ]
@@ -136,7 +138,9 @@ def render_timeline_svg(report: ReportData) -> str:
             f'<rect class="incident-band" x="{_num(x1)}" y="{TOP}" '
             f'width="{_num(max(2.0, x2 - x1))}" height="{PLOT_HEIGHT}"/>'
         )
-        parts.append(f'<text class="axis-text" x="{_num(x1 + 4)}" y="{TOP - 8}">Incident {number}</text>')
+        parts.append(
+            f'<text class="axis-text" x="{_num(x1 + 4)}" y="{TOP - 8}">Incident {number}</text>'
+        )
 
     # One column per window: the errors.
     for point in points:
@@ -171,10 +175,12 @@ def render_timeline_svg(report: ReportData) -> str:
         if point.error_count == 0 and not found:
             continue
         lines = [
-            f"{_clock(seconds, pattern)} to {_clock(seconds + window, pattern)} UTC: "
-            f"{plural(point.error_count, 'error', 'errors')}, "
-            f"{plural(point.warning_count, 'warning', 'warnings')}, "
-            f"{plural(point.entry_count, 'log entry', 'log entries')}"
+            (
+                f"{_clock(seconds, pattern)} to {_clock(seconds + window, pattern)} UTC: "
+                f"{plural(point.error_count, 'error', 'errors')}, "
+                f"{plural(point.warning_count, 'warning', 'warnings')}, "
+                f"{plural(point.entry_count, 'log entry', 'log entries')}"
+            )
         ]
         for anomaly in found:
             metric = anomaly.metric.replace("_", " ")
