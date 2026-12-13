@@ -311,4 +311,394 @@ input {
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 0.85rem;
+}/* The look of LogLens: design tokens (variables), page layout, header, first screen, footer.
+
+   Light is the default. Dark follows the system setting, or is forced by hand with
+   <html data-theme="dark">. Light can be forced with <html data-theme="light">.
+   The two dark blocks below MUST stay identical. */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --page: #f6f7fb; /* the page behind the cards */
+  --bg: #ffffff; /* the surface of a card; the chart also uses this name */
+  --surface-2: #f1f4f9; /* quiet areas inside a card */
+  --glow: #dde7ff; /* the soft light at the top of the page */
+
+  /* Text and lines */
+  --text: #131a26;
+  --muted: #566275;
+  --border: #e1e6ee;
+  --border-strong: #c9d1de;
+
+  /* One accent color, and a soft version of it for backgrounds */
+  --accent: #2358e5;
+  --accent-hover: #1a47c8;
+  --accent-soft: #e9efff;
+  --on-accent: #ffffff; /* text on a filled accent button */
+  --link: #1d4ed8;
+  --ring: #2358e5; /* the keyboard focus ring */
+
+  /* Status colors (always shown together with a text label) */
+  --good: #1a7a3c;
+  --bad: #b42318;
+  --warn: #8a5a00;
+  --on-bad: #ffffff; /* text on a filled red button */
+
+  /* Chart colors: slots 1 and 2 of the validated palette */
+  --series-1: #257de0;
+  --series-2: #f47230;
+
+  /* Shape, depth and spacing */
+  --radius: 14px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 4px 14px -6px rgba(16, 24, 40, 0.1);
+  --shadow-pop: 0 6px 20px -4px rgba(16, 24, 40, 0.22);
+
+  font-family:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto,
+    sans-serif;
+  line-height: 1.55;
+  color: var(--text);
+  background: var(--page);
+}
+
+/* Dark, when the system asks for it and nobody chose light by hand. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --page: #0b0f16;
+    --bg: #141a24;
+    --surface-2: #1b2230;
+    --glow: #142348;
+
+    --text: #e7ebf2;
+    --muted: #9aa7ba;
+    --border: #263042;
+    --border-strong: #364257;
+
+    --accent: #3465ee;
+    --accent-hover: #2a58e0;
+    --accent-soft: #172444;
+    --on-accent: #ffffff;
+    --link: #8ab4ff;
+    --ring: #8ab4ff;
+
+    --good: #5fd18a;
+    --bad: #ff8a80;
+    --warn: #ffc857;
+    --on-bad: #141a24;
+
+    --series-1: #338ced;
+    --series-2: #e76624;
+
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 4px 14px -6px rgba(0, 0, 0, 0.6);
+    --shadow-pop: 0 6px 20px -4px rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* Dark, chosen by hand. Keep this block identical to the one above. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --page: #0b0f16;
+  --bg: #141a24;
+  --surface-2: #1b2230;
+  --glow: #142348;
+
+  --text: #e7ebf2;
+  --muted: #9aa7ba;
+  --border: #263042;
+  --border-strong: #364257;
+
+  --accent: #3465ee;
+  --accent-hover: #2a58e0;
+  --accent-soft: #172444;
+  --on-accent: #ffffff;
+  --link: #8ab4ff;
+  --ring: #8ab4ff;
+
+  --good: #5fd18a;
+  --bad: #ff8a80;
+  --warn: #ffc857;
+  --on-bad: #141a24;
+
+  --series-1: #338ced;
+  --series-2: #e76624;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 4px 14px -6px rgba(0, 0, 0, 0.6);
+  --shadow-pop: 0 6px 20px -4px rgba(0, 0, 0, 0.6);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--page);
+  /* A soft light at the top of the page, so it is not one flat color. */
+  background-image: radial-gradient(60rem 22rem at 50% -10rem, var(--glow), transparent);
+  background-repeat: no-repeat;
+  -webkit-font-smoothing: antialiased;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+a {
+  color: var(--link);
+}
+
+/* One clear focus ring for every control that can be reached with the keyboard. */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Small, quick changes when you hover. Switched off for people who asked for less motion. */
+button,
+a,
+input {
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  a,
+  input {
+    transition: none;
+  }
+}
+
+.page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 28px 16px 56px;
+}
+
+/* ---------- Header ---------- */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.logo {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+/* ---------- Backend status pill ---------- */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+/* The dot takes the color of the text, so it matches the state. */
+.status::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-checking {
+  color: var(--muted);
+}
+
+.status-online {
+  color: var(--good);
+}
+
+.status-offline {
+  color: var(--bad);
+}
+
+/* ---------- A notice that explains what to do ---------- */
+.notice {
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bad) 8%, var(--bg));
+  font-size: 0.95rem;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice p + p {
+  margin-top: 6px;
+}
+
+.notice code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- First screen: headline, steps, two columns ---------- */
+.hero {
+  margin: 40px 0 22px;
+}
+
+.hero h2 {
+  margin: 0 0 10px;
+  max-width: 24ch;
+  font-size: clamp(1.8rem, 3.8vw, 2.5rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.hero p {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--muted);
+  font-size: 1.05rem;
+}
+
+/* The three steps, joined by short lines. They are information, not buttons. */
+.how-steps {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  margin: 0 0 26px;
+  padding: 0;
+  font-size: 0.95rem;
+}
+
+.how-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.how-steps li:not(:last-child)::after {
+  content: '';
+  width: 44px;
+  height: 2px;
+  margin-left: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.step-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--link);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* Before the first upload: the upload card on the left, "what you get" on the right. */
+.start-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.start-grid > .card {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .start-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.benefits ul {
+  list-style: none;
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+}
+
+.benefits li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--link);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* ---------- Footer ---------- */
+.app-footer {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.85rem;
 }

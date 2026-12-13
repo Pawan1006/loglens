@@ -3,6 +3,7 @@ import { ApiError, getHealth } from './api/client'
 import type { Upload, UploadListItem } from './api/types'
 import AnalyzePanel from './components/AnalyzePanel'
 import HelpGuide from './components/HelpGuide'
+import ThemeToggle from './components/ThemeToggle'
 import UploadForm from './components/UploadForm'
 import UploadHistory from './components/UploadHistory'
 import UploadSummary from './components/UploadSummary'
@@ -118,6 +119,7 @@ function App() {
           {backend.kind === 'offline' && (
             <span className="status status-offline">Backend: offline</span>
           )}
+          <ThemeToggle />
           <button type="button" className="secondary" onClick={() => setShowHelp(!showHelp)}>
             {showHelp ? 'Back to LogLens' : 'Help'}
           </button>

@@ -83,7 +83,7 @@ describe('TimelineChart', () => {
     vi.mocked(getTimeline).mockResolvedValue(timeline)
     const { container } = render(<TimelineChart jobId={1} />)
 
-    const window = await screen.findByLabelText('10:06 UTC: 20 errors, 1 warnings, 250 log entries')
+    const window = await screen.findByLabelText('10:06 UTC: 20 errors, 1 warning, 250 log entries')
     expect(container.querySelector('.chart-tooltip')).toBeNull()
 
     fireEvent.focus(window)
@@ -92,5 +92,20 @@ describe('TimelineChart', () => {
     expect(tooltip?.textContent).toContain('10:06 to 10:07 UTC')
     expect(tooltip?.textContent).toContain('api-gateway: error count 10, normal about 0')
     expect(tooltip?.textContent).toContain('orders-api: error count 10, normal about 0')
+  })
+
+  it('says "1 error" and "1 warning" in the singular', async () => {
+    vi.mocked(getTimeline).mockResolvedValue(timeline)
+    const { container } = render(<TimelineChart jobId={1} />)
+
+    // The 10:04 window has exactly one error and one warning.
+    const window = await screen.findByLabelText('10:04 UTC: 1 error, 1 warning, 309 log entries')
+    fireEvent.focus(window)
+
+    const text = container.querySelector('.chart-tooltip')?.textContent ?? ''
+    expect(text).toContain('1 error')
+    expect(text).not.toContain('1 errors')
+    expect(text).toContain('1 warning,')
+    expect(text).not.toContain('1 warnings')
   })
 })

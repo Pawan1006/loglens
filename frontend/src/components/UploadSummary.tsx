@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, deleteUpload } from '../api/client'
 import type { Upload } from '../api/types'
 import { formatBytes } from '../lib/format'
@@ -16,6 +16,15 @@ function UploadSummary({ upload, alreadyExisted, onDeleted }: UploadSummaryProps
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // When the user cancels, the focus goes back to the button that opened the question,
+  // so keyboard users do not lose their place.
+  const deleteButtonRef = useRef<HTMLButtonElement>(null)
+  const wasConfirming = useRef(false)
+  useEffect(() => {
+    if (wasConfirming.current && !confirming) deleteButtonRef.current?.focus()
+    wasConfirming.current = confirming
+  }, [confirming])
 
   async function handleDelete() {
     setBusy(true)
@@ -45,6 +54,7 @@ function UploadSummary({ upload, alreadyExisted, onDeleted }: UploadSummaryProps
       <div className="upload-actions">
         {!confirming && (
           <button
+            ref={deleteButtonRef}
             type="button"
             className="link-danger"
             onClick={() => {

@@ -4,8 +4,9 @@
 }
 
 .explanation h3 {
-  margin: 16px 0 4px;
+  margin: 18px 0 4px;
   font-size: 1rem;
+  font-weight: 650;
 }
 
 .explanation-list {
@@ -25,14 +26,16 @@
 
 .explanation summary {
   cursor: pointer;
+  font-weight: 600;
 }
 
 /* The AI paragraph is visually separate, so it is never mistaken for the evidence. */
 .ai-box {
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  padding: 12px;
-  margin-top: 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 14px;
+  margin-top: 18px;
 }
 
 .ai-label {

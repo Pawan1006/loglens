@@ -1,15 +1,5 @@
-/* Series colors: slots 1 and 2 of the validated palette, in light and dark. */
-.timeline {
-  --series-1: #257de0;
-  --series-2: #f47230;
-}
-
-@media (prefers-color-scheme: dark) {
-  .timeline {
-    --series-1: #338ced;
-    --series-2: #e76624;
-  }
-}
+/* The timeline chart. The series colors (--series-1, --series-2) are design tokens in
+   index.css, validated for both light and dark surfaces. */
 
 .legend {
   list-style: none;
@@ -81,10 +71,10 @@
 }
 
 .bar-hot {
-  filter: brightness(1.2);
+  filter: brightness(1.15);
 }
 
-/* The 2px ring in the page color keeps a dot readable where it touches something. */
+/* The 2px ring in the card color keeps a dot readable where it touches something. */
 .anomaly-dot {
   fill: var(--series-2);
   stroke: var(--bg);
@@ -102,7 +92,7 @@
 }
 
 .hit:focus {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--ring);
 }
 
 .chart-tooltip {
@@ -110,11 +100,11 @@
   top: 0;
   transform: translateX(-50%);
   z-index: 1;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
   background: var(--bg);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-pop);
   font-size: 0.85rem;
   white-space: nowrap;
   pointer-events: none;
@@ -156,6 +146,7 @@
 
 .chart-table summary {
   cursor: pointer;
+  font-weight: 600;
 }
 
 .table-scroll {
@@ -172,8 +163,17 @@
 
 .chart-table th,
 .chart-table td {
-  padding: 4px 8px;
+  padding: 5px 8px;
   text-align: left;
   border-bottom: 1px solid var(--border);
   font-variant-numeric: tabular-nums;
+}
+
+/* The header row stays visible while the table scrolls. */
+.chart-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  color: var(--muted);
+  font-weight: 600;
 }

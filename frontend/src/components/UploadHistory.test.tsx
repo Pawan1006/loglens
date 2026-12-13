@@ -100,6 +100,18 @@ describe('UploadHistory', () => {
     expect(deleteMock).not.toHaveBeenCalled()
   })
 
+  it('puts the focus back on the Delete button when the user cancels', async () => {
+    listMock.mockResolvedValue([makeItem()])
+    renderHistory()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete bad_deploy.jsonl' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Delete bad_deploy.jsonl' }),
+    )
+  })
+
   it('shows the backend message when the delete is refused', async () => {
     listMock.mockResolvedValue([makeItem()])
     deleteMock.mockRejectedValue(

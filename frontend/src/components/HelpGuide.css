@@ -8,17 +8,32 @@
   display: none;
 }
 
-/* The status badge and the Help button, side by side in the header. */
+/* The status badge, the theme switch and the Help button, side by side in the header. */
 .header-right {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 12px;
   flex-wrap: wrap;
+}
+
+/* The Help button has the same pill shape as the badge and the theme switch. */
+.header-right > button.secondary {
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 0.85rem;
+  font-weight: 500;
 }
 
 .help {
   display: grid;
-  gap: 1rem;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+/* The grid gap does the spacing, so the cards add none of their own. */
+.help .card {
+  margin: 0;
 }
 
 .help h2:focus {
@@ -26,29 +41,36 @@
 }
 
 .help h3 {
-  margin: 1rem 0 0.4rem;
+  margin: 18px 0 6px;
   font-size: 1rem;
+  font-weight: 650;
 }
 
 .help-steps,
 .help-list {
   margin: 0;
-  padding-left: 1.25rem;
+  padding-left: 20px;
   display: grid;
-  gap: 0.6rem;
+  gap: 10px;
+}
+
+.help-steps li::marker {
+  color: var(--link);
+  font-weight: 700;
 }
 
 .help-faq {
   margin: 0;
   display: grid;
-  gap: 0.25rem;
+  gap: 4px;
 }
 
 .help-faq dt {
   font-weight: 600;
-  margin-top: 0.6rem;
+  margin-top: 10px;
 }
 
 .help-faq dd {
   margin: 0;
+  color: var(--muted);
 }

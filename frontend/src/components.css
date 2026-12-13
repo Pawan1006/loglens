@@ -6,7 +6,7 @@
   border-radius: var(--radius);
   background: var(--bg);
   box-shadow: var(--shadow);
-  padding: 20px;
+  padding: 22px;
   margin: 16px 0;
 }
 
@@ -14,7 +14,7 @@
   margin: 0 0 12px;
   font-size: 1.1rem;
   font-weight: 650;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
 }
 
 /* ---------- Small text styles ---------- */
@@ -36,7 +36,7 @@
 p.error {
   margin: 12px 0 0;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--bad) 10%, transparent);
 }
 
@@ -55,9 +55,9 @@ p.error {
 .field input[type='text'] {
   width: 16rem;
   max-width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: inherit;
   font: inherit;
@@ -67,12 +67,16 @@ p.error {
   border-color: var(--muted);
 }
 
+.field input[type='text']:focus-visible {
+  border-color: var(--accent);
+}
+
 /* The native file input, dressed up with CSS only: a dashed drop-style box and a real button. */
 .field input[type='file'] {
   display: block;
   width: 100%;
   padding: 14px;
-  border: 1.5px dashed var(--border);
+  border: 1.5px dashed var(--border-strong);
   border-radius: 10px;
   background: var(--surface-2);
   color: var(--muted);
@@ -82,13 +86,14 @@ p.error {
 
 .field input[type='file']:hover {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-2));
 }
 
 .field input[type='file']::file-selector-button {
   margin-right: 14px;
   padding: 7px 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -102,19 +107,23 @@ p.error {
 
 /* ---------- Buttons ---------- */
 button.primary {
-  padding: 9px 20px;
+  padding: 10px 20px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: var(--shadow);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.25);
 }
 
 button.primary:hover:not(:disabled) {
   background: var(--accent-hover);
+}
+
+button.primary:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 button.primary:disabled {
@@ -124,8 +133,8 @@ button.primary:disabled {
 
 /* The small "Try again" button in the job progress area. */
 .job button {
-  padding: 3px 10px;
-  border: 1px solid var(--border);
+  padding: 4px 12px;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
   background: var(--surface-2);
   color: inherit;

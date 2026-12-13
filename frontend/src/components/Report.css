@@ -1,28 +1,32 @@
 .report-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
   margin: 12px 0 0;
 }
 
+/* Every link looks like a button. "View report" is the filled one. */
 .report-links a {
   display: inline-block;
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
   color: inherit;
   text-decoration: none;
 }
 
 .report-links a:hover {
-  border-color: var(--text);
-}
-
-.report-links a:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
+  border-color: var(--muted);
 }
 
 .report-links .main-link {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
+}
+
+.report-links .main-link:hover {
+  background: var(--accent-hover);
 }

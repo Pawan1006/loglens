@@ -1,13 +1,5 @@
-/* The delete button and its confirmation, inside the upload card. */
-:root {
-  --on-bad: #ffffff; /* text on a filled red button */
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --on-bad: #161a21;
-  }
-}
+/* The delete button and its confirmation, inside the upload card.
+   (--bad and --on-bad are design tokens in index.css.) */
 
 .upload-actions {
   margin-top: 12px;
@@ -50,12 +42,16 @@ button.link-danger:hover {
 button.danger {
   padding: 8px 16px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--bad);
   color: var(--on-bad);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+button.danger:hover:not(:disabled) {
+  filter: brightness(0.92);
 }
 
 button.danger:disabled {
@@ -65,8 +61,8 @@ button.danger:disabled {
 
 button.secondary {
   padding: 8px 16px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: inherit;
   font: inherit;

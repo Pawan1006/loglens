@@ -3,7 +3,7 @@
   font-weight: 600;
 }
 
-/* A thin rounded bar in the accent color. The three rules after the first one are the
+/* A thin rounded bar in the accent color. The rules after the first one are the
    browser-specific names for the track and the filled part. */
 .job progress {
   display: block;

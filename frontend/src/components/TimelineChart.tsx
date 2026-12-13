@@ -2,7 +2,16 @@ import { useCallback, useState } from 'react'
 import type { Timeline, TimelineAnomaly } from '../api/resultTypes'
 import { getTimeline } from '../api/results'
 import { useLoad } from '../hooks/useLoad'
-import { clockTime, columnPath, formatCount, niceTicks, timeAxis, timeToX } from '../lib/chart'
+import {
+  clockTime,
+  columnPath,
+  formatCount,
+  niceTicks,
+  noun,
+  pluralize,
+  timeAxis,
+  timeToX,
+} from '../lib/chart'
 import { formatDateTime } from '../lib/format'
 import './Timeline.css'
 
@@ -195,7 +204,7 @@ function TimelineView({ timeline }: TimelineViewProps) {
               height={STRIP_Y + 14 - TOP}
               tabIndex={0}
               role="img"
-              aria-label={`${clockTime(point.window_start)} UTC: ${point.error_count} errors, ${point.warning_count} warnings, ${point.entry_count} log entries`}
+              aria-label={`${clockTime(point.window_start)} UTC: ${pluralize(point.error_count, 'error')}, ${pluralize(point.warning_count, 'warning')}, ${pluralize(point.entry_count, 'log entry', 'log entries')}`}
               onPointerEnter={() => setHot(index)}
               onPointerLeave={() => setHot(null)}
               onFocus={() => setHot(index)}
@@ -212,11 +221,12 @@ function TimelineView({ timeline }: TimelineViewProps) {
             </p>
             <p className="tooltip-row">
               <span className="key key-errors" />
-              <strong>{hotPoint.error_count}</strong> errors
+              <strong>{hotPoint.error_count}</strong> {noun(hotPoint.error_count, 'error')}
             </p>
             <p className="tooltip-row">
-              <strong>{hotPoint.warning_count}</strong> warnings, <strong>{hotPoint.entry_count}</strong>{' '}
-              log entries
+              <strong>{hotPoint.warning_count}</strong> {noun(hotPoint.warning_count, 'warning')},{' '}
+              <strong>{hotPoint.entry_count}</strong>{' '}
+              {noun(hotPoint.entry_count, 'log entry', 'log entries')}
             </p>
             {hotAnomalies.map((anomaly) => (
               <p

@@ -64,3 +64,13 @@ export function timeToX(ms: number, axis: TimeAxis, left: number, width: number)
   const fraction = (ms - axis.startMs) / (axis.endMs - axis.startMs)
   return left + Math.min(1, Math.max(0, fraction)) * width
 }
+
+/** The word for a count: "error" for 1, "errors" for anything else. */
+export function noun(count: number, singular: string, plural?: string): string {
+  return count === 1 ? singular : (plural ?? `${singular}s`)
+}
+
+/** A count with its word. For example "1 error" or "20 errors". */
+export function pluralize(count: number, singular: string, plural?: string): string {
+  return `${count} ${noun(count, singular, plural)}`
+}

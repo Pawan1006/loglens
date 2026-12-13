@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { TimelinePoint } from '../api/resultTypes'
-import { clockTime, columnPath, formatCount, niceTicks, timeAxis, timeToX } from './chart'
+import {
+  clockTime,
+  columnPath,
+  formatCount,
+  niceTicks,
+  noun,
+  pluralize,
+  timeAxis,
+  timeToX,
+} from './chart'
 
 // A window with the given start time. The counts do not matter for these tests.
 function point(windowStart: string): TimelinePoint {
@@ -115,5 +124,24 @@ describe('timeToX', () => {
   it('keeps moments outside the axis inside the plot', () => {
     expect(timeToX(-50, axis, 40, 800)).toBe(40)
     expect(timeToX(5000, axis, 40, 800)).toBe(840)
+  })
+})
+
+describe('noun and pluralize', () => {
+  it('uses the singular only for exactly 1', () => {
+    expect(noun(1, 'error')).toBe('error')
+    expect(noun(0, 'error')).toBe('errors')
+    expect(noun(2, 'error')).toBe('errors')
+  })
+
+  it('accepts an irregular plural', () => {
+    expect(noun(1, 'log entry', 'log entries')).toBe('log entry')
+    expect(noun(5, 'log entry', 'log entries')).toBe('log entries')
+  })
+
+  it('puts the number in front', () => {
+    expect(pluralize(1, 'warning')).toBe('1 warning')
+    expect(pluralize(20, 'error')).toBe('20 errors')
+    expect(pluralize(0, 'log entry', 'log entries')).toBe('0 log entries')
   })
 })

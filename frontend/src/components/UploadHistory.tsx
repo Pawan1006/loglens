@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, deleteUpload, listUploads } from '../api/client'
 import type { UploadListItem } from '../api/types'
 import { formatBytes, formatDateTime } from '../lib/format'
@@ -42,6 +42,14 @@ function HistoryRow({ item, selected, onOpen, onDeleted }: HistoryRowProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // When the user cancels, the focus goes back to this row's Delete button.
+  const deleteRef = useRef<HTMLButtonElement>(null)
+  const wasConfirming = useRef(false)
+  useEffect(() => {
+    if (wasConfirming.current && !confirming) deleteRef.current?.focus()
+    wasConfirming.current = confirming
+  }, [confirming])
+
   async function handleDelete() {
     setBusy(true)
     setError(null)
@@ -83,6 +91,7 @@ function HistoryRow({ item, selected, onOpen, onDeleted }: HistoryRowProps) {
               type="button"
               className="link-danger"
               aria-label={`Delete ${item.filename}`}
+              ref={deleteRef}
               onClick={() => {
                 setConfirming(true)
                 setError(null)
