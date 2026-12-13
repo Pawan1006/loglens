@@ -4,6 +4,7 @@
 
 import type {
   ApiErrorBody,
+  AppInfo,
   ExplanationResponse,
   Health,
   Job,
@@ -131,4 +132,9 @@ export async function deleteUpload(uploadId: number): Promise<void> {
 /** The visitor's own uploads, newest first, each with its newest analysis. */
 export function listUploads(): Promise<UploadListItem[]> {
   return request<UploadListItem[]>('/uploads')
+}
+
+/** The limits and settings of this server, for the Help page. */
+export function getInfo(): Promise<AppInfo> {
+  return request<AppInfo>('/info')
 }

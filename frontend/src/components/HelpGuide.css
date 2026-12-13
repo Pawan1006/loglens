@@ -1,0 +1,54 @@
+/* The block around the home screen. "display: contents" keeps its children laid out exactly as
+   if the block was not there, and the hidden attribute still hides it (the second rule). */
+.home-view {
+  display: contents;
+}
+
+.home-view[hidden] {
+  display: none;
+}
+
+/* The status badge and the Help button, side by side in the header. */
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.help {
+  display: grid;
+  gap: 1rem;
+}
+
+.help h2:focus {
+  outline: none;
+}
+
+.help h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 1rem;
+}
+
+.help-steps,
+.help-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.help-faq {
+  margin: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.help-faq dt {
+  font-weight: 600;
+  margin-top: 0.6rem;
+}
+
+.help-faq dd {
+  margin: 0;
+}

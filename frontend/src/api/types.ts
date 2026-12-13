@@ -96,3 +96,12 @@ export interface LatestJob {
 export interface UploadListItem extends Upload {
   latest_job: LatestJob | null
 }
+
+/** Facts about this server that the Help page shows (limits and settings). */
+export interface AppInfo {
+  max_upload_size_mb: number
+  max_uploads_per_visitor: number
+  max_active_jobs_per_visitor: number
+  session_days: number
+  ai_model: string
+}

@@ -10,6 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.deps import get_session_factory
 from app.api.explanations import router as explanations_router
+from app.api.info import router as info_router
 from app.api.jobs import router as jobs_router
 from app.api.reports import router as reports_router
 from app.api.results import router as results_router
@@ -77,6 +78,7 @@ def create_app(start_worker: bool = True) -> FastAPI:
     # Add our URLs.
     application.include_router(router)
     application.include_router(uploads_router)
+    application.include_router(info_router)
     application.include_router(jobs_router)
     application.include_router(explanations_router)
     application.include_router(results_router)

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError, getHealth } from './api/client'
 import type { Upload, UploadListItem } from './api/types'
 import AnalyzePanel from './components/AnalyzePanel'
+import HelpGuide from './components/HelpGuide'
 import UploadForm from './components/UploadForm'
 import UploadHistory from './components/UploadHistory'
 import UploadSummary from './components/UploadSummary'
@@ -49,6 +50,9 @@ function App() {
   const [openedJobId, setOpenedJobId] = useState<number | null>(null)
   // Bumped whenever the history list should be loaded again.
   const [historyKey, setHistoryKey] = useState(0)
+  // The Help guide replaces the home screen on the page. The home screen is only hidden, never
+  // removed, so an analysis that is running keeps going while the guide is open.
+  const [showHelp, setShowHelp] = useState(false)
 
   const refreshHistory = useCallback(() => setHistoryKey((key) => key + 1), [])
 
@@ -104,15 +108,20 @@ function App() {
           </div>
         </div>
 
-        {backend.kind === 'checking' && (
-          <span className="status status-checking">Checking the backend…</span>
-        )}
-        {backend.kind === 'online' && (
-          <span className="status status-online">Backend: online</span>
-        )}
-        {backend.kind === 'offline' && (
-          <span className="status status-offline">Backend: offline</span>
-        )}
+        <div className="header-right">
+          {backend.kind === 'checking' && (
+            <span className="status status-checking">Checking the backend…</span>
+          )}
+          {backend.kind === 'online' && (
+            <span className="status status-online">Backend: online</span>
+          )}
+          {backend.kind === 'offline' && (
+            <span className="status status-offline">Backend: offline</span>
+          )}
+          <button type="button" className="secondary" onClick={() => setShowHelp(!showHelp)}>
+            {showHelp ? 'Back to LogLens' : 'Help'}
+          </button>
+        </div>
       </header>
 
       {/* When the backend is down, say how to start it. */}
@@ -129,81 +138,85 @@ function App() {
         </div>
       )}
 
-      {/* Before the first upload: what LogLens does and what happens next. */}
-      {isFirstVisit && (
-        <>
-          <section className="hero">
-            <h2>Find out what broke, and where to look first</h2>
-            <p>
-              Add a log file. LogLens finds the unusual moments, groups the errors, and ranks the
-              services most likely involved. Everything runs on your computer.
-            </p>
-          </section>
+      {showHelp && <HelpGuide />}
 
-          <ol className="how-steps">
-            <li>
-              <span className="step-number">1</span>
-              Add your log
-            </li>
-            <li>
-              <span className="step-number">2</span>
-              Let LogLens look for trouble
-            </li>
-            <li>
-              <span className="step-number">3</span>
-              Read the ranked findings
-            </li>
-          </ol>
-        </>
-      )}
-
-      {/* The upload form always stays in the same place, so it keeps its state when the
-          layout around it changes. Only the "what you get" card comes and goes. */}
-      <div className={isFirstVisit ? 'start-grid' : undefined}>
-        <UploadForm onUploaded={handleUploaded} />
-
+      <div className="home-view" hidden={showHelp}>
+        {/* Before the first upload: what LogLens does and what happens next. */}
         {isFirstVisit && (
-          <aside className="card benefits">
-            <h2>What you get</h2>
-            <ul>
-              {BENEFITS.map((text) => (
-                <li key={text}>
-                  <span className="tick" aria-hidden="true">
-                    ✓
-                  </span>
-                  {text}
-                </li>
-              ))}
-            </ul>
-          </aside>
+          <>
+            <section className="hero">
+              <h2>Find out what broke, and where to look first</h2>
+              <p>
+                Add a log file. LogLens finds the unusual moments, groups the errors, and ranks
+                the services most likely involved. Everything runs on your computer.
+              </p>
+            </section>
+
+            <ol className="how-steps">
+              <li>
+                <span className="step-number">1</span>
+                Add your log
+              </li>
+              <li>
+                <span className="step-number">2</span>
+                Let LogLens look for trouble
+              </li>
+              <li>
+                <span className="step-number">3</span>
+                Read the ranked findings
+              </li>
+            </ol>
+          </>
+        )}
+
+        {/* The upload form always stays in the same place, so it keeps its state when the
+            layout around it changes. Only the "what you get" card comes and goes. */}
+        <div className={isFirstVisit ? 'start-grid' : undefined}>
+          <UploadForm onUploaded={handleUploaded} />
+
+          {isFirstVisit && (
+            <aside className="card benefits">
+              <h2>What you get</h2>
+              <ul>
+                {BENEFITS.map((text) => (
+                  <li key={text}>
+                    <span className="tick" aria-hidden="true">
+                      ✓
+                    </span>
+                    {text}
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          )}
+        </div>
+
+        {/* The visitor's own earlier uploads. Nothing shows until there is at least one. */}
+        <UploadHistory
+          selectedId={upload?.id ?? null}
+          refreshKey={historyKey}
+          onOpen={handleOpen}
+          onDeleted={handleDeleted}
+        />
+
+        {upload !== null && (
+          <UploadSummary
+            key={`summary-${upload.id}`}
+            upload={upload}
+            alreadyExisted={alreadyExisted}
+            onDeleted={() => handleDeleted(upload.id)}
+          />
+        )}
+
+        {upload !== null && (
+          <AnalyzePanel
+            key={`analyze-${upload.id}`}
+            upload={upload}
+            initialJobId={openedJobId}
+            onStatusChange={refreshHistory}
+          />
         )}
       </div>
-
-      {/* The visitor's own earlier uploads. Nothing shows until there is at least one. */}
-      <UploadHistory
-        selectedId={upload?.id ?? null}
-        refreshKey={historyKey}
-        onOpen={handleOpen}
-        onDeleted={handleDeleted}
-      />
-
-      {upload !== null && (
-        <UploadSummary
-          key={`summary-${upload.id}`}
-          upload={upload}
-          alreadyExisted={alreadyExisted}
-          onDeleted={() => handleDeleted(upload.id)}
-        />
-      )}
-
-      {upload !== null && (
-        <AnalyzePanel
-          key={`analyze-${upload.id}`}
-          upload={upload}
-          initialJobId={openedJobId}
-          onStatusChange={refreshHistory}
-        />
-      )}
 
       <footer className="app-footer">
         Your logs stay on this computer, and common secrets such as emails and tokens are masked
