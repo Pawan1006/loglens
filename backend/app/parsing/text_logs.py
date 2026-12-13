@@ -53,6 +53,16 @@ SYSLOG_AFTER_ISO = re.compile(
     r"^(?P<host>[^\s:\[\]]+)\s+(?P<service>[^\s:\[\]]+)\[(?P<pid>\d+)\]:\s*(?P<message>.*)$"
 )
 
+# [Thu Jun 09 06:07:04 2005] [notice] message            (Apache 2.2 error log)
+# [Fri Sep 09 10:42:29.902022 2011] [core:error] message  (Apache 2.4: [module:level])
+APACHE_START = re.compile(
+    r"^\[(?P<timestamp>(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+"
+    r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+"
+    r"\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+\d{4})\]\s*(?P<rest>.*)$"
+)
+# The level comes next. In 2.4 the part before the colon is the module that wrote the line.
+APACHE_LEVEL = re.compile(r"^\[(?:(?P<module>[\w.\-]+):)?(?P<level>[A-Za-z]+)\]\s*")
+
 # A level is written in capitals ("ERROR"), or in brackets in any case ("[error]").
 # Without this rule, a message that starts with the word "Error" would be misread as a level.
 LEVEL_WORDS = "TRACE|DEBUG|INFO|NOTICE|WARNING|WARN|ERROR|ERR|CRITICAL|CRIT|FATAL|SEVERE|PANIC"
@@ -182,6 +192,26 @@ def parse_iso_line(text: str) -> dict[str, Any] | None:
     return fields
 
 
+def parse_apache_line(text: str) -> dict[str, Any] | None:
+    """Parse a line of the Apache error log. None if it is not one."""
+    match = APACHE_START.match(text)
+    if match is None:
+        return None
+
+    fields: dict[str, Any] = {"timestamp": match["timestamp"]}
+    rest = match["rest"]
+    # The log never names a program, so the module (2.4) or "apache" is the service.
+    service = "apache"
+    level = APACHE_LEVEL.match(rest)
+    if level:
+        fields["level"] = level["level"]
+        service = level["module"] or service
+        rest = rest[level.end() :]
+    fields["service"] = service
+    fields["message"] = rest.strip()
+    return fields
+
+
 def parse_syslog_line(text: str) -> dict[str, Any] | None:
     """Parse a syslog-style line. None if it is not one."""
     match = SYSLOG_START.match(text)
@@ -214,6 +244,7 @@ class LineStyle:
 STYLES = (
     LineStyle("iso", parse_iso_line),
     LineStyle("syslog", parse_syslog_line),
+    LineStyle("apache", parse_apache_line),
 )
 
 

@@ -95,6 +95,7 @@ SPACE_BEFORE_OFFSET = re.compile(r"\s+(?=(?:Z|[+-]\d{2}:?\d{2})$)")  # "12:00:00
 STRPTIME_FORMATS = (
     "%Y/%m/%d %H:%M:%S",  # 2026/01/01 12:00:00
     "%d/%b/%Y:%H:%M:%S %z",  # 10/Oct/2025:13:55:36 -0700 (web server logs)
+    "%a %b %d %H:%M:%S.%f %Y",  # Fri Sep 09 10:42:29.902022 2011 (Apache 2.4 error log)
     "%a %b %d %H:%M:%S %Y",  # Thu Jan  1 12:00:00 2026
 )
 
