@@ -13,6 +13,7 @@ from app.api.deps import get_db
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.models import Upload
+from app.services.deletion import UploadBusyError, UploadNotFoundError, delete_upload
 from app.services.storage import EmptyFileError, FileTooLargeError, save_upload
 
 router = APIRouter(prefix="/api/v1/uploads", tags=["uploads"])
@@ -43,6 +44,12 @@ class UploadNotFound(AppError):
     status_code = 404
     code = "UPLOAD_NOT_FOUND"
     default_message = "No upload with this id."
+
+
+class UploadBusy(AppError):
+    status_code = 409
+    code = "UPLOAD_BUSY"
+    default_message = "This upload is still being analyzed. Wait until it finishes, then try again."
 
 
 # --- What the API returns ---
@@ -150,3 +157,22 @@ def list_uploads(
     """Return upload records, newest first. Use limit and offset to page through them."""
     query = select(Upload).order_by(Upload.id.desc()).limit(limit).offset(offset)
     return list(db.scalars(query))
+
+
+@router.delete("/{upload_id}", status_code=204)
+def remove_upload(
+    upload_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Delete an upload with all its results and files (status 204: done, nothing to return).
+
+    This cannot be undone. It is refused (409) while an analysis of the upload is queued or
+    running.
+    """
+    try:
+        delete_upload(db, upload_id, settings.data_dir)
+    except UploadNotFoundError:
+        raise UploadNotFound from None
+    except UploadBusyError:
+        raise UploadBusy from None

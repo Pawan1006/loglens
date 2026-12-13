@@ -111,3 +111,11 @@ export function getExplanation(incidentId: number): Promise<ExplanationResponse>
 export function requestAiParagraph(incidentId: number): Promise<ExplanationResponse> {
   return request<ExplanationResponse>(`/incidents/${incidentId}/explanation`, { method: 'POST' })
 }
+
+/**
+ * Delete an upload with all its results and files. This cannot be undone.
+ * The server answers 204 with no body, so this uses send() and never reads JSON.
+ */
+export async function deleteUpload(uploadId: number): Promise<void> {
+  await send(`/uploads/${uploadId}`, { method: 'DELETE' })
+}

@@ -1,37 +1,23 @@
-/* Styles for cards, forms and buttons. */
+/* Cards, forms, buttons and small text styles used across the app. */
+
+/* ---------- Cards ---------- */
 .card {
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  padding: 20px;
   margin: 16px 0;
 }
 
 .card h2 {
   margin: 0 0 12px;
   font-size: 1.1rem;
+  font-weight: 650;
+  letter-spacing: -0.005em;
 }
 
-.field {
-  display: block;
-  margin-bottom: 12px;
-}
-
-.field-label {
-  display: block;
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-
-.field input[type='text'] {
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  width: 16rem;
-  max-width: 100%;
-}
-
+/* ---------- Small text styles ---------- */
 .hint {
   color: var(--muted);
   font-size: 0.85rem;
@@ -42,22 +28,124 @@
   color: var(--muted);
 }
 
+/* An error inside a card is a tinted notice; a whole card that is an error just gets the color. */
 .error {
   color: var(--bad);
-  margin: 8px 0 0;
 }
 
-button.primary {
-  padding: 8px 16px;
-  border: 0;
-  border-radius: 6px;
-  background: #2563eb;
-  color: #ffffff;
-  font-size: 1rem;
+p.error {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+}
+
+/* ---------- Forms ---------- */
+.field {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.field-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.field input[type='text'] {
+  width: 16rem;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+}
+
+.field input[type='text']:hover {
+  border-color: var(--muted);
+}
+
+/* The native file input, dressed up with CSS only: a dashed drop-style box and a real button. */
+.field input[type='file'] {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
   cursor: pointer;
+}
+
+.field input[type='file']:hover {
+  border-color: var(--accent);
+}
+
+.field input[type='file']::file-selector-button {
+  margin-right: 14px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.field input[type='file']::file-selector-button:hover {
+  border-color: var(--accent);
+}
+
+/* ---------- Buttons ---------- */
+button.primary {
+  padding: 9px 20px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
 }
 
 button.primary:disabled {
   opacity: 0.6;
   cursor: wait;
+}
+
+/* The small "Try again" button in the job progress area. */
+.job button {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.job button:hover {
+  border-color: var(--accent);
+}
+
+/* ---------- Progress bar ---------- */
+.job progress {
+  accent-color: var(--accent);
+  border-radius: 999px;
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 520px) {
+  .card {
+    padding: 16px;
+  }
 }

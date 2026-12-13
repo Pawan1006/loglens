@@ -1,3 +1,4 @@
+/* Results: badges, the incident list, the incident detail and the hypotheses. */
 :root {
   --warn: #8a5a00;
 }
@@ -8,13 +9,16 @@
   }
 }
 
+/* ---------- Badges (always with a text label, never color alone) ---------- */
 .badge {
   display: inline-block;
-  padding: 1px 8px;
+  padding: 1px 10px;
   border: 1px solid var(--border);
   border-radius: 999px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
   font-size: 0.8rem;
-  margin-right: 6px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .badge-severity-high {
@@ -31,48 +35,224 @@
   color: var(--muted);
 }
 
-.incident-list {
-  list-style: none;
-  padding: 0;
+.badge-confidence-high {
+  color: var(--link);
+  border-color: var(--link);
+}
+
+.badge-confidence-medium {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.badge-confidence-low {
+  color: var(--muted);
+}
+
+/* ---------- Small pieces ---------- */
+.count {
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  vertical-align: 2px;
+}
+
+.eyebrow {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.empty p {
   margin: 0;
 }
 
+.empty p + p {
+  margin-top: 4px;
+}
+
+/* ---------- The incident list (when there are several) ---------- */
+.incident-list {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+}
+
 .incident-item {
-  display: block;
+  display: grid;
+  gap: 6px;
   width: 100%;
-  text-align: left;
-  padding: 10px 12px;
-  margin-bottom: 8px;
+  padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: transparent;
+  border-radius: 10px;
+  background: var(--bg);
   color: inherit;
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
+.incident-item:hover {
+  border-color: var(--muted);
+}
+
 .incident-item[aria-pressed='true'] {
-  border-color: #2563eb;
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .incident-title {
   font-weight: 600;
-  margin: 0 0 4px;
 }
 
+.incident-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+p.incident-meta {
+  margin: 0 0 12px;
+}
+
+.incident-top {
+  margin: 0;
+}
+
+/* ---------- The incident detail ---------- */
+.card h2.incident-heading {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+  line-height: 1.3;
+}
+
+.affected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 1px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.section-title {
+  margin: 24px 0 0;
+  font-size: 1.05rem;
+}
+
+/* ---------- Hypotheses ---------- */
 .hypothesis {
-  border-top: 1px solid var(--border);
-  padding: 12px 0;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
 }
 
-.hypothesis h3 {
-  margin: 0 0 4px;
-  font-size: 1rem;
+/* The top-ranked hypothesis stands out a little, the others stay quiet. */
+.hypothesis-top {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg));
+}
+
+.hypothesis-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hypothesis-head h4 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.rank {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.score-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.score-bar {
+  flex: 1;
+  max-width: 320px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.score-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.score-text {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hypothesis-text {
+  margin: 0;
 }
 
 .signals {
-  margin: 6px 0 0;
-  padding-left: 20px;
-  color: var(--muted);
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.signals li {
+  display: grid;
+  gap: 1px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+
+.signal-name {
   font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.signal-math,
+.signal-detail {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }

@@ -3,14 +3,42 @@ import { ApiError, getHealth } from './api/client'
 import type { Upload } from './api/types'
 import AnalyzePanel from './components/AnalyzePanel'
 import UploadForm from './components/UploadForm'
+import UploadSummary from './components/UploadSummary'
 import './components.css'
-import { formatBytes } from './lib/format'
 
 // The three things the status badge can show. A "union type": nothing else is allowed.
 type BackendState =
   | { kind: 'checking' }
   | { kind: 'online' }
   | { kind: 'offline'; message: string }
+
+// The LogLens mark: a magnifying lens with a small pulse line. Purely decorative, so it is
+// hidden from screen readers (the name "LogLens" is already in the heading next to it).
+function Logo() {
+  return (
+    <svg className="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <rect width="32" height="32" rx="8" fill="#2563eb" />
+      <circle cx="14.5" cy="14.5" r="7" fill="none" stroke="#ffffff" strokeWidth="2.5" />
+      <path d="M20 20 L26 26" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" />
+      <path
+        d="M10.5 15 H12.8 L14.2 11.8 L16.2 17.8 L17.6 15 H18.8"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+// What the user gets. Every line here is something LogLens really does.
+const BENEFITS = [
+  'A timeline of errors with the unusual moments marked.',
+  'Incidents with ranked likely causes and the evidence behind each one.',
+  'A report to download as HTML, Markdown or JSON.',
+  'An optional AI summary from a model on your own computer. Everything works without it.',
+]
 
 function App() {
   const [backend, setBackend] = useState<BackendState>({ kind: 'checking' })
@@ -41,32 +69,109 @@ function App() {
     setAlreadyExisted(existed)
   }
 
+  const isFirstVisit = upload === null
+
   return (
     <main className="page">
-      <h1>LogLens</h1>
-      <p className="subtitle">Log anomaly detection and root cause analysis</p>
+      <header className="app-header">
+        <div className="brand">
+          <Logo />
+          <div>
+            <h1>LogLens</h1>
+            <p className="subtitle">Log anomaly detection and root cause analysis</p>
+          </div>
+        </div>
 
-      {backend.kind === 'checking' && (
-        <span className="status status-checking">Checking the backend…</span>
-      )}
-      {backend.kind === 'online' && <span className="status status-online">Backend: online</span>}
+        {backend.kind === 'checking' && (
+          <span className="status status-checking">Checking the backend…</span>
+        )}
+        {backend.kind === 'online' && (
+          <span className="status status-online">Backend: online</span>
+        )}
+        {backend.kind === 'offline' && (
+          <span className="status status-offline">Backend: offline</span>
+        )}
+      </header>
+
+      {/* When the backend is down, say how to start it. */}
       {backend.kind === 'offline' && (
-        <span className="status status-offline">Backend: offline. {backend.message}</span>
+        <div className="notice" role="alert">
+          <p>
+            <strong>LogLens cannot reach its backend.</strong> Start it in a terminal inside the
+            backend folder, with the virtual environment active, then reload this page:
+          </p>
+          <p>
+            <code>python -m uvicorn app.main:app --reload</code>
+          </p>
+          <p className="hint">Details: {backend.message}</p>
+        </div>
       )}
 
-      <UploadForm onUploaded={handleUploaded} />
+      {/* Before the first upload: what LogLens does and what happens next. */}
+      {isFirstVisit && (
+        <>
+          <section className="hero">
+            <h2>Find out what broke, and where to look first</h2>
+            <p>
+              Add a log file. LogLens finds the unusual moments, groups the errors, and ranks the
+              services most likely involved. Everything runs on your computer.
+            </p>
+          </section>
+
+          <ol className="how-steps">
+            <li>
+              <span className="step-number">1</span>
+              Add your log
+            </li>
+            <li>
+              <span className="step-number">2</span>
+              Let LogLens look for trouble
+            </li>
+            <li>
+              <span className="step-number">3</span>
+              Read the ranked findings
+            </li>
+          </ol>
+        </>
+      )}
+
+      {/* The upload form always stays in the same place, so it keeps its state when the
+          layout around it changes. Only the "what you get" card comes and goes. */}
+      <div className={isFirstVisit ? 'start-grid' : undefined}>
+        <UploadForm onUploaded={handleUploaded} />
+
+        {isFirstVisit && (
+          <aside className="card benefits">
+            <h2>What you get</h2>
+            <ul>
+              {BENEFITS.map((text) => (
+                <li key={text}>
+                  <span className="tick" aria-hidden="true">
+                    ✓
+                  </span>
+                  {text}
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )}
+      </div>
 
       {upload !== null && (
-        <section className="card" aria-live="polite">
-          <h2>{alreadyExisted ? 'Already uploaded' : 'Upload saved'}</h2>
-          <p>
-            {upload.filename}: {formatBytes(upload.size_bytes)}, timezone {upload.source_timezone}
-          </p>
-          <p className="muted">Upload id {upload.id}</p>
-        </section>
+        <UploadSummary
+          key={`summary-${upload.id}`}
+          upload={upload}
+          alreadyExisted={alreadyExisted}
+          onDeleted={() => setUpload(null)}
+        />
       )}
 
-      {upload !== null && <AnalyzePanel key={upload.id} upload={upload} />}
+      {upload !== null && <AnalyzePanel key={`analyze-${upload.id}`} upload={upload} />}
+      
+      <footer className="app-footer">
+        Your logs stay on this computer, and common secrets such as emails and tokens are masked
+        before anything is stored. Results are ranked hypotheses, not proof.
+      </footer>
     </main>
   )
 }

@@ -1,0 +1,82 @@
+/* The delete button and its confirmation, inside the upload card. */
+:root {
+  --on-bad: #ffffff; /* text on a filled red button */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --on-bad: #161a21;
+  }
+}
+
+.upload-actions {
+  margin-top: 12px;
+}
+
+/* A text-style button, so the dangerous action is not the most inviting thing on the card. */
+button.link-danger {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bad);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+button.link-danger:hover {
+  text-decoration-thickness: 2px;
+}
+
+.confirm {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bad) 8%, var(--bg));
+}
+
+.confirm p {
+  margin: 0 0 12px;
+}
+
+.confirm-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+button.danger {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bad);
+  color: var(--on-bad);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.danger:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+button.secondary {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.secondary:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+button.secondary:disabled {
+  opacity: 0.6;
+}
