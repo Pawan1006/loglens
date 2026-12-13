@@ -45,9 +45,17 @@ SYSLOG_START = re.compile(
 )
 SYSLOG_PROGRAM = re.compile(r"^(?P<service>[^\s:\[]+)(?:\[(?P<pid>\d+)\])?:\s*(?P<message>.*)$")
 
+# 2026-01-01T12:00:00+00:00 host app[123]: message
+# The modern syslog layout (rsyslog, journald forwarding). Here the part after the timestamp is
+# only read as syslog when the process id in square brackets is there, because "host app:" alone
+# looks too much like an ordinary sentence ("Retry attempt: 3").
+SYSLOG_AFTER_ISO = re.compile(
+    r"^(?P<host>[^\s:\[\]]+)\s+(?P<service>[^\s:\[\]]+)\[(?P<pid>\d+)\]:\s*(?P<message>.*)$"
+)
+
 # A level is written in capitals ("ERROR"), or in brackets in any case ("[error]").
 # Without this rule, a message that starts with the word "Error" would be misread as a level.
-LEVEL_WORDS = "TRACE|DEBUG|INFO|NOTICE|WARNING|WARN|ERROR|ERR|CRITICAL|CRIT|FATAL|SEVERE"
+LEVEL_WORDS = "TRACE|DEBUG|INFO|NOTICE|WARNING|WARN|ERROR|ERR|CRITICAL|CRIT|FATAL|SEVERE|PANIC"
 LEVEL = re.compile(
     rf"^(?:\[(?i:(?P<bracketed>{LEVEL_WORDS}))\]|(?P<bare>{LEVEL_WORDS})(?![A-Za-z0-9_]))"
 )
@@ -82,6 +90,22 @@ LOGGER_DASH = re.compile(r"^(?P<logger>[A-Za-z_][\w\-]*(?:\.[\w\-]+)+)\s+-\s+")
 def strip_separator(text: str) -> str:
     """Remove one separator (like '|', ':' or '-') and the spaces around it from the start."""
     return SEPARATOR.sub("", text, count=1)
+
+
+def split_syslog_message(message: str) -> dict[str, Any]:
+    """Read a level word at the start of a syslog message ("ERROR: ...", "[error] ...").
+
+    Syslog has no level field, but many programs write the level at the start of their message.
+    Returns the message (without the level word) and, when there was one, the level.
+    """
+    fields: dict[str, Any] = {}
+    text = message.strip()
+    level = LEVEL.match(text)
+    if level:
+        fields["level"] = level["bracketed"] or level["bare"]  # one of the two groups matched
+        text = strip_separator(text[level.end() :])
+    fields["message"] = text
+    return fields
 
 
 def take_service(text: str) -> tuple[str | None, str]:
@@ -143,6 +167,17 @@ def parse_iso_line(text: str) -> dict[str, Any] | None:
     if match is None:
         return None
     fields: dict[str, Any] = {"timestamp": match["timestamp"]}
+
+    # "host program[pid]: message" is the modern syslog layout. A line that starts with a level
+    # word ("INFO worker[3]: started") is an ordinary application line, not syslog.
+    syslog = SYSLOG_AFTER_ISO.match(match["rest"])
+    if syslog and LEVEL.match(match["rest"]) is None:
+        fields["host"] = syslog["host"]
+        fields["service"] = syslog["service"]
+        fields["pid"] = syslog["pid"]
+        fields.update(split_syslog_message(syslog["message"]))
+        return fields
+
     fields.update(parse_header(match["rest"]))
     return fields
 
@@ -159,7 +194,7 @@ def parse_syslog_line(text: str) -> dict[str, Any] | None:
         fields["service"] = program["service"]
         if program["pid"]:
             fields["pid"] = program["pid"]
-        fields["message"] = program["message"].strip()
+        fields.update(split_syslog_message(program["message"]))
     else:
         fields["message"] = match["rest"].strip()
     return fields
