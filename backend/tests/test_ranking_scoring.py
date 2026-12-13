@@ -90,6 +90,16 @@ def test_a_cluster_that_started_before_the_incident_gives_no_onset() -> None:
     assert signal_of(ranked["orders-api"], "earliest_onset").value == pytest.approx(0.625)
 
 
+def test_the_earliest_start_is_described_plainly() -> None:
+    ranked = by_service(rank_candidates(make(), START))
+
+    earliest = signal_of(ranked["postgres-proxy"], "earliest_onset")
+    assert "the earliest start in this incident" in earliest.detail
+    assert "0 s after" not in earliest.detail
+    # orders-api started 6 seconds after the earliest one.
+    assert "6 s after the earliest one" in signal_of(ranked["orders-api"], "earliest_onset").detail
+
+
 def test_without_traces_the_other_signals_share_the_weight() -> None:
     ranked = rank_candidates(make(traces=NO_TRACES), START)
 

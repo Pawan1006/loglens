@@ -34,3 +34,6 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Real public log datasets (downloaded by hand, never committed)
+datasets/external/

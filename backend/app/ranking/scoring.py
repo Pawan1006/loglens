@@ -106,10 +106,12 @@ def rank_candidates(evidence: dict[str, Any], incident_start: datetime) -> list[
             if service in onsets:
                 lag = (onsets[service] - earliest).total_seconds()
                 value = onset_value(lag)
-                detail = (
-                    f"its first new error cluster started at {onsets[service]:%H:%M:%S}, "
-                    f"{lag:.0f} s after the earliest one"
-                )
+                started = f"its first new error cluster started at {onsets[service]:%H:%M:%S}"
+                if lag < 0.5:
+                    # It rounds to 0 s, so say it plainly instead of "0 s after the earliest one".
+                    detail = f"{started}, the earliest start in this incident"
+                else:
+                    detail = f"{started}, {lag:.0f} s after the earliest one"
             else:
                 value = 0.0
                 detail = "no new error cluster started in this service during the incident"
