@@ -66,9 +66,7 @@ def test_deleting_an_unknown_upload_returns_404(api: TestClient) -> None:
     assert response.json()["error"]["code"] == "UPLOAD_NOT_FOUND"
 
 
-def test_delete_is_refused_while_an_analysis_is_queued(
-    api: TestClient, settings: Settings
-) -> None:
+def test_delete_is_refused_while_an_analysis_is_queued(api: TestClient, settings: Settings) -> None:
     upload_id = upload(api).json()["id"]
     assert api.post(f"/api/v1/uploads/{upload_id}/analyze").status_code == 202
 
