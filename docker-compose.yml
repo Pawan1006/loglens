@@ -1,0 +1,38 @@
+# Run LogLens with one command:   docker compose up --build
+# Then open http://localhost:8080
+# Stop it with Ctrl+C, or:        docker compose down      (your data stays in the volume)
+
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      # Settings can be changed in a .env file next to this file (see the README).
+      LOGLENS_MAX_UPLOAD_SIZE_MB: ${LOGLENS_MAX_UPLOAD_SIZE_MB:-100}
+      LOGLENS_LOG_LEVEL: ${LOGLENS_LOG_LEVEL:-INFO}
+      # Turn this on when LogLens is served over HTTPS.
+      LOGLENS_COOKIE_SECURE: ${LOGLENS_COOKIE_SECURE:-false}
+      # The optional AI paragraph: Ollama runs on YOUR computer, not in a container.
+      LOGLENS_OLLAMA_URL: ${LOGLENS_OLLAMA_URL:-http://host.docker.internal:11434}
+      LOGLENS_OLLAMA_MODEL: ${LOGLENS_OLLAMA_MODEL:-llama3.2:3b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # makes the name above work on Linux too
+    volumes:
+      - loglens-data:/data   # uploads and the database survive restarts
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # the only door from outside; the backend is not published
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  loglens-data:

@@ -1,0 +1,15 @@
+# Things that must not be copied into the image.
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+*.egg-info
+tests
+data
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+*.txt

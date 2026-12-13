@@ -74,3 +74,54 @@ jobs:
 
       - name: Build (typescript + vite)
         run: npm run build
+
+
+  docker:
+    # Builds both images, starts them together and uses the real app through the front door.
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Build and start the containers
+        run: docker compose up -d --build --wait --wait-timeout 180
+
+      - name: Smoke test (upload, analyze, read results, check privacy)
+        run: |
+          set -euo pipefail
+          BASE=http://localhost:8080/api/v1
+          JAR=$(mktemp)
+          json() { python3 -c "import sys, json; print(json.load(sys.stdin)['$1'])"; }
+
+          curl -fsS "$BASE/health"; echo
+          curl -fsS http://localhost:8080/ -o /dev/null   # the website itself is served
+
+          UPLOAD_ID=$(curl -fsS -c "$JAR" -b "$JAR" -F "file=@datasets/samples/db_timeout.jsonl" \
+            -F "source_timezone=UTC" "$BASE/uploads" | json id)
+          JOB_ID=$(curl -fsS -c "$JAR" -b "$JAR" -X POST "$BASE/uploads/$UPLOAD_ID/analyze" | json id)
+
+          STATUS=queued
+          for i in $(seq 1 90); do
+            STATUS=$(curl -fsS -b "$JAR" "$BASE/jobs/$JOB_ID" | json status)
+            echo "job $JOB_ID: $STATUS"
+            if [ "$STATUS" = completed ] || [ "$STATUS" = failed ]; then break; fi
+            sleep 2
+          done
+          [ "$STATUS" = completed ]
+
+          curl -fsS -b "$JAR" "$BASE/jobs/$JOB_ID/incidents" > /dev/null
+          curl -fsS -b "$JAR" "$BASE/jobs/$JOB_ID/report?format=json" > /dev/null
+
+          # Somebody without the session cookie must get "not found".
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/jobs/$JOB_ID/incidents")
+          [ "$CODE" = 404 ]
+          echo "Smoke test passed."
+
+      - name: Show the container logs if something failed
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop and clean up
+        if: always()
+        run: docker compose down -v        
