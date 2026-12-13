@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ApiError, getHealth } from './api/client'
-import type { Upload } from './api/types'
+import type { Upload, UploadListItem } from './api/types'
 import AnalyzePanel from './components/AnalyzePanel'
 import UploadForm from './components/UploadForm'
+import UploadHistory from './components/UploadHistory'
 import UploadSummary from './components/UploadSummary'
 import './components.css'
 
@@ -44,6 +45,12 @@ function App() {
   const [backend, setBackend] = useState<BackendState>({ kind: 'checking' })
   const [upload, setUpload] = useState<Upload | null>(null)
   const [alreadyExisted, setAlreadyExisted] = useState(false)
+  // The earlier analysis to show when an upload is opened from the history.
+  const [openedJobId, setOpenedJobId] = useState<number | null>(null)
+  // Bumped whenever the history list should be loaded again.
+  const [historyKey, setHistoryKey] = useState(0)
+
+  const refreshHistory = useCallback(() => setHistoryKey((key) => key + 1), [])
 
   // Runs once when the page appears: ask the backend if it is alive.
   useEffect(() => {
@@ -67,6 +74,21 @@ function App() {
   function handleUploaded(newUpload: Upload, existed: boolean) {
     setUpload(newUpload)
     setAlreadyExisted(existed)
+    setOpenedJobId(null)
+    refreshHistory()
+  }
+
+  // The user chose an earlier upload in the history: show it with its newest analysis.
+  function handleOpen(item: UploadListItem) {
+    setUpload(item)
+    setAlreadyExisted(true)
+    setOpenedJobId(item.latest_job?.id ?? null)
+  }
+
+  // An upload was deleted, from its own card or from the history list.
+  function handleDeleted(uploadId: number) {
+    if (upload?.id === uploadId) setUpload(null)
+    refreshHistory()
   }
 
   const isFirstVisit = upload === null
@@ -157,17 +179,32 @@ function App() {
         )}
       </div>
 
+      {/* The visitor's own earlier uploads. Nothing shows until there is at least one. */}
+      <UploadHistory
+        selectedId={upload?.id ?? null}
+        refreshKey={historyKey}
+        onOpen={handleOpen}
+        onDeleted={handleDeleted}
+      />
+
       {upload !== null && (
         <UploadSummary
           key={`summary-${upload.id}`}
           upload={upload}
           alreadyExisted={alreadyExisted}
-          onDeleted={() => setUpload(null)}
+          onDeleted={() => handleDeleted(upload.id)}
         />
       )}
 
-      {upload !== null && <AnalyzePanel key={`analyze-${upload.id}`} upload={upload} />}
-      
+      {upload !== null && (
+        <AnalyzePanel
+          key={`analyze-${upload.id}`}
+          upload={upload}
+          initialJobId={openedJobId}
+          onStatusChange={refreshHistory}
+        />
+      )}
+
       <footer className="app-footer">
         Your logs stay on this computer, and common secrets such as emails and tokens are masked
         before anything is stored. Results are ranked hypotheses, not proof.

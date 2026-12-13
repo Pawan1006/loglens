@@ -2,7 +2,14 @@
 // Pages call these functions and never use fetch directly.
 // The URLs are relative ("/api/v1/..."): in development, Vite forwards them to the backend.
 
-import type { ApiErrorBody, ExplanationResponse, Health, Job, Upload } from './types'
+import type {
+  ApiErrorBody,
+  ExplanationResponse,
+  Health,
+  Job,
+  Upload,
+  UploadListItem,
+} from './types'
 
 export const API_PREFIX = '/api/v1'
 
@@ -118,4 +125,10 @@ export function requestAiParagraph(incidentId: number): Promise<ExplanationRespo
  */
 export async function deleteUpload(uploadId: number): Promise<void> {
   await send(`/uploads/${uploadId}`, { method: 'DELETE' })
+}
+
+
+/** The visitor's own uploads, newest first, each with its newest analysis. */
+export function listUploads(): Promise<UploadListItem[]> {
+  return request<UploadListItem[]>('/uploads')
 }

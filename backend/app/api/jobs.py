@@ -18,6 +18,7 @@ from app.core.errors import AppError
 from app.db.models import Visitor
 from app.db.models.analysis_job import AnalysisJob
 from app.features.windows import DEFAULT_WINDOW_SECONDS, MAX_WINDOW_SECONDS, MIN_WINDOW_SECONDS
+from app.services import limits
 from app.services.jobs import create_job
 from app.services.ownership import owned_job, owned_upload
 
@@ -28,6 +29,14 @@ class JobNotFound(AppError):
     status_code = 404
     code = "JOB_NOT_FOUND"
     default_message = "No job with this id."
+
+
+class TooManyAnalyses(AppError):
+    status_code = 429
+    code = "TOO_MANY_ANALYSES"
+    default_message = (
+        "You already have analyses waiting or running. Wait for one to finish, then try again."
+    )
 
 
 class AnalyzeRequest(BaseModel):
@@ -72,6 +81,15 @@ def analyze_upload(
     """
     if owned_upload(db, visitor, upload_id) is None:
         raise UploadNotFound
+
+    # Asking again for an upload that already has a waiting or running job returns that job,
+    # so only a really new analysis counts against the limit.
+    if (
+        visitor is not None
+        and not limits.has_active_job(db, upload_id)
+        and limits.count_active_jobs(db, visitor) >= limits.MAX_ACTIVE_JOBS_PER_VISITOR
+    ):
+        raise TooManyAnalyses
 
     parameters = None if options is None else {"window_seconds": options.window_seconds}
     return create_job(db, upload_id, parameters)

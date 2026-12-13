@@ -17,7 +17,8 @@ from app.api.deps import get_db
 from app.api.visitors import current_visitor, start_session
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.db.models import Upload, Visitor
+from app.db.models import AnalysisJob, Upload, Visitor
+from app.services import limits
 from app.services.deletion import UploadBusyError, UploadNotFoundError, delete_upload
 from app.services.ownership import owned_upload
 from app.services.storage import EmptyFileError, FileTooLargeError, save_upload
@@ -58,6 +59,15 @@ class UploadBusy(AppError):
     default_message = "This upload is still being analyzed. Wait until it finishes, then try again."
 
 
+class UploadLimitReached(AppError):
+    status_code = 409
+    code = "UPLOAD_LIMIT_REACHED"
+    default_message = (
+        "You have reached the limit of uploads. Delete an upload you no longer need, "
+        "then try again."
+    )
+
+
 # --- What the API returns ---
 
 
@@ -74,6 +84,22 @@ class UploadResponse(BaseModel):
     source_timezone: str
     status: str
     created_at: datetime
+
+
+class LatestJob(BaseModel):
+    """A short view of the newest analysis of an upload."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: str  # queued, running, completed or failed
+    finished_at: datetime | None
+
+
+class UploadListItem(UploadResponse):
+    """An upload in the list, with its newest analysis (None if it was never analyzed)."""
+
+    latest_job: LatestJob | None = None
 
 
 def check_timezone(name: str) -> None:
@@ -135,6 +161,10 @@ def create_upload(
             (settings.data_dir / stored.relative_path).unlink(missing_ok=True)
             response.status_code = 200  # "already have it", not "created"
             return existing
+        # A new file would be stored from here on: check the visitor's limit first.
+        if limits.count_uploads(db, visitor) >= limits.MAX_UPLOADS_PER_VISITOR:
+            (settings.data_dir / stored.relative_path).unlink(missing_ok=True)
+            raise UploadLimitReached
 
     try:
         if visitor is None:
@@ -170,14 +200,17 @@ def get_upload(
     return upload
 
 
-@router.get("", response_model=list[UploadResponse])
+@router.get("", response_model=list[UploadListItem])
 def list_uploads(
     db: Annotated[Session, Depends(get_db)],
     visitor: Annotated[Visitor | None, Depends(current_visitor)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> list[Upload]:
-    """Return YOUR upload records, newest first. Use limit and offset to page through them."""
+) -> list[UploadListItem]:
+    """Return YOUR upload records, newest first, each with its newest analysis.
+
+    Use limit and offset to page through them.
+    """
     if visitor is None:
         return []
     query = (
@@ -187,7 +220,26 @@ def list_uploads(
         .limit(limit)
         .offset(offset)
     )
-    return list(db.scalars(query))
+    uploads = list(db.scalars(query))
+
+    # One query for the jobs of all these uploads, newest first, instead of one query per row.
+    latest: dict[int, AnalysisJob] = {}
+    if uploads:
+        job_query = (
+            select(AnalysisJob)
+            .where(AnalysisJob.upload_id.in_([upload.id for upload in uploads]))
+            .order_by(AnalysisJob.id.desc())
+        )
+        for job in db.scalars(job_query):
+            latest.setdefault(job.upload_id, job)  # the first one seen is the newest
+
+    items = []
+    for upload in uploads:
+        item = UploadListItem.model_validate(upload)
+        job = latest.get(upload.id)
+        item.latest_job = None if job is None else LatestJob.model_validate(job)
+        items.append(item)
+    return items
 
 
 @router.delete("/{upload_id}", status_code=204)

@@ -83,3 +83,16 @@ export interface Upload {
   status: string
   created_at: string
 }
+
+
+/** The newest analysis of an upload, as the upload list shows it. */
+export interface LatestJob {
+  id: number
+  status: JobStatus
+  finished_at: string | null
+}
+
+/** An upload in the list, with its newest analysis (null if it was never analyzed). */
+export interface UploadListItem extends Upload {
+  latest_job: LatestJob | null
+}

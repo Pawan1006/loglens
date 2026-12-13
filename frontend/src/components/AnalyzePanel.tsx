@@ -9,14 +9,44 @@ const POLL_INTERVAL_MS = 1000
 
 interface AnalyzePanelProps {
   upload: Upload
+  // An earlier analysis of this upload to show right away (opened from the history).
+  initialJobId?: number | null
+  // Called whenever the status of the job changes, so the page can refresh its history list.
+  onStatusChange?: () => void
 }
 
 // The "Analyze" button for one upload, the progress of its job, and the results when it is done.
-function AnalyzePanel({ upload }: AnalyzePanelProps) {
+function AnalyzePanel({ upload, initialJobId = null, onStatusChange }: AnalyzePanelProps) {
   const [job, setJob] = useState<Job | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pollError, setPollError] = useState<string | null>(null)
+
+  // Opened from the history: load the earlier job. The Analyze button still works if this fails.
+  useEffect(() => {
+    if (initialJobId === null) return undefined
+
+    let cancelled = false
+    getJob(initialJobId)
+      .then((earlier) => {
+        if (!cancelled) setJob(earlier)
+      })
+      .catch((caught: unknown) => {
+        if (cancelled) return
+        setError(
+          caught instanceof ApiError ? caught.message : 'Could not load the earlier analysis.',
+        )
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [initialJobId])
+
+  // Tell the page when the job changes status (queued, running, completed or failed).
+  const status = job?.status ?? null
+  useEffect(() => {
+    if (status !== null) onStatusChange?.()
+  }, [status, onStatusChange])
 
   // While a job is unfinished, wait a second and ask the server again.
   // The cleanup cancels the timer if the job changed or the screen went away.
