@@ -10,10 +10,13 @@ from sqlalchemy import create_engine
 from app.api.deps import get_db
 from app.db import models  # noqa: F401  (importing registers every table)
 from app.db.base import Base
-from app.db.models import Anomaly, Hypothesis, Incident, MetricWindow, Upload
+from app.db.models import Anomaly, Hypothesis, Incident, MetricWindow, Upload, Visitor
 from app.db.session import create_session_factory
 from app.main import create_app
 from app.services import jobs
+from app.services.visitors import COOKIE_NAME, hash_token
+
+TOKEN = "a-test-session-secret"
 
 SIGNALS = [
     {"signal": "trace_first", "value": 0.88, "weight": 0.5, "contribution": 0.44, "detail": "x"},
@@ -42,6 +45,11 @@ class World:
         )
         Base.metadata.create_all(engine)
         self.factory = create_session_factory(engine)
+        with self.factory() as session:  # the person using the API in these tests
+            visitor = Visitor(token_hash=hash_token(TOKEN))
+            session.add(visitor)
+            session.commit()
+            self.visitor_id = visitor.id
         self.job_id, self.incident_id, self.other_job_id = self.fill()
 
         application = create_app(start_worker=False)
@@ -52,9 +60,16 @@ class World:
 
         application.dependency_overrides[get_db] = override_db
         self.client = TestClient(application)
+        self.client.cookies.set(COOKIE_NAME, TOKEN)  # signed in as that visitor
 
     def new_job(self, session: Any, name: str, sha: str) -> int:
-        upload = Upload(filename=name, stored_path=f"uploads/{name}", size_bytes=1, sha256=sha)
+        upload = Upload(
+            visitor_id=self.visitor_id,
+            filename=name,
+            stored_path=f"uploads/{name}",
+            size_bytes=1,
+            sha256=sha,
+        )
         session.add(upload)
         session.commit()
         return jobs.create_job(session, upload.id).id

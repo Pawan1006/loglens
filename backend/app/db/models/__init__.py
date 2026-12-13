@@ -15,6 +15,7 @@ from app.db.models.metric_window import MetricWindow
 from app.db.models.parse_error import ParseError
 from app.db.models.report import Report
 from app.db.models.upload import Upload
+from app.db.models.visitor import Visitor
 
 __all__ = [
     "AnalysisJob",
@@ -32,4 +33,5 @@ __all__ = [
     "ParseError",
     "Report",
     "Upload",
+    "Visitor",
 ]

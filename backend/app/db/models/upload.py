@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import BigInteger, String
+from sqlalchemy import BigInteger, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -13,8 +13,18 @@ class Upload(Base):
     """One uploaded log file."""
 
     __tablename__ = "uploads"
+    __table_args__ = (
+        # Most requests ask: "the uploads of this visitor".
+        Index("ix_uploads_visitor_id", "visitor_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+
+    # Who owns this upload. Empty (NULL) for uploads made before visitor sessions existed:
+    # nobody can see those. If the visitor is deleted, their uploads are deleted too.
+    visitor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("visitors.id", ondelete="CASCADE"), nullable=True, default=None
+    )
 
     # The name the user gave the file, and where we saved our copy.
     filename: Mapped[str] = mapped_column(String(255))

@@ -11,24 +11,41 @@ from sqlalchemy.orm import Session
 from app import main as main_module
 from app.api.deps import get_db
 from app.core.config import get_settings
-from app.db.models import Upload
+from app.db.models import Upload, Visitor
 from app.db.models.analysis_job import AnalysisJob
 from app.db.session import create_session_factory
 from app.main import create_app
 from app.services import jobs
+from app.services.visitors import COOKIE_NAME, hash_token
+
+TOKEN = "a-test-session-secret"
 
 
 @pytest.fixture
-def api(db_session: Session) -> Iterator[TestClient]:
-    """A test client on the test database. The worker is off, so jobs stay queued."""
+def visitor(db_session: Session) -> Visitor:
+    """The person using the API in these tests."""
+    person = Visitor(token_hash=hash_token(TOKEN))
+    db_session.add(person)
+    db_session.commit()
+    return person
+
+
+@pytest.fixture
+def api(db_session: Session, visitor: Visitor) -> Iterator[TestClient]:
+    """A test client on the test database, signed in as the visitor above.
+
+    The worker is off, so jobs stay queued.
+    """
     app = create_app(start_worker=False)
     app.dependency_overrides[get_db] = lambda: db_session
     with TestClient(app) as client:
+        client.cookies.set(COOKIE_NAME, TOKEN)
         yield client
 
 
-def make_upload(session: Session) -> Upload:
+def make_upload(session: Session, visitor: Visitor) -> Upload:
     upload = Upload(
+        visitor_id=visitor.id,
         filename="test.log",
         stored_path="uploads/test.upload",
         size_bytes=1,
@@ -43,8 +60,8 @@ def count_jobs(session: Session) -> int:
     return session.scalar(select(func.count()).select_from(AnalysisJob)) or 0
 
 
-def test_analyze_queues_a_job(api: TestClient, db_session: Session) -> None:
-    upload = make_upload(db_session)
+def test_analyze_queues_a_job(api: TestClient, db_session: Session, visitor: Visitor) -> None:
+    upload = make_upload(db_session, visitor)
 
     response = api.post(f"/api/v1/uploads/{upload.id}/analyze")
 
@@ -60,8 +77,10 @@ def test_analyze_queues_a_job(api: TestClient, db_session: Session) -> None:
     assert count_jobs(db_session) == 1
 
 
-def test_analyzing_twice_returns_the_same_job(api: TestClient, db_session: Session) -> None:
-    upload = make_upload(db_session)
+def test_analyzing_twice_returns_the_same_job(
+    api: TestClient, db_session: Session, visitor: Visitor
+) -> None:
+    upload = make_upload(db_session, visitor)
 
     first = api.post(f"/api/v1/uploads/{upload.id}/analyze").json()
     second = api.post(f"/api/v1/uploads/{upload.id}/analyze").json()
@@ -77,8 +96,8 @@ def test_analyzing_an_unknown_upload_returns_404(api: TestClient) -> None:
     assert response.json()["error"]["code"] == "UPLOAD_NOT_FOUND"
 
 
-def test_get_one_job(api: TestClient, db_session: Session) -> None:
-    upload = make_upload(db_session)
+def test_get_one_job(api: TestClient, db_session: Session, visitor: Visitor) -> None:
+    upload = make_upload(db_session, visitor)
     created = api.post(f"/api/v1/uploads/{upload.id}/analyze").json()
 
     response = api.get(f"/api/v1/jobs/{created['id']}")
@@ -101,8 +120,10 @@ def test_job_id_must_be_a_number(api: TestClient) -> None:
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
-def test_jobs_of_an_upload_are_listed_newest_first(api: TestClient, db_session: Session) -> None:
-    upload = make_upload(db_session)
+def test_jobs_of_an_upload_are_listed_newest_first(
+    api: TestClient, db_session: Session, visitor: Visitor
+) -> None:
+    upload = make_upload(db_session, visitor)
     first = api.post(f"/api/v1/uploads/{upload.id}/analyze").json()
     jobs.claim_next_job(db_session)
     jobs.complete_job(db_session, first["id"])  # the first run is over

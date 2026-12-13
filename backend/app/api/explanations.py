@@ -1,4 +1,7 @@
-"""Endpoints that explain an incident: rule-based evidence, and an optional AI paragraph."""
+"""Endpoints that explain an incident: rule-based evidence, and an optional AI paragraph.
+
+Only the visitor who owns the analysis can read or request an explanation.
+"""
 
 from datetime import datetime
 from typing import Annotated
@@ -8,14 +11,16 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.api.visitors import current_visitor
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.db.models import LlmExplanation
+from app.db.models import LlmExplanation, Visitor
 from app.explain.facts import build_facts
 from app.explain.generate import LlmClient, explain_incident
 from app.explain.ollama_client import OllamaClient
 from app.explain.schema import Explanation
 from app.explain.service import latest_attempt, latest_ok, load_inputs, save_attempt
+from app.services.ownership import owned_incident
 
 router = APIRouter(prefix="/api/v1", tags=["explanations"])
 
@@ -99,11 +104,8 @@ def build_response(
     )
 
 
-@router.get("/incidents/{incident_id}/explanation", response_model=ExplanationResponse)
-def get_explanation(
-    incident_id: int, db: Annotated[Session, Depends(get_db)]
-) -> ExplanationResponse:
-    """The rule-based explanation, plus the newest AI paragraph if one was requested before."""
+def rule_based_explanation(db: Session, incident_id: int) -> ExplanationResponse:
+    """The rule-based explanation of an incident (no ownership check: the caller did it)."""
     inputs = load_inputs(db, incident_id)
     if inputs is None:
         raise IncidentNotFound
@@ -112,13 +114,31 @@ def get_explanation(
     return build_response(db, incident_id, incident, hypotheses, result.explanation)
 
 
+@router.get("/incidents/{incident_id}/explanation", response_model=ExplanationResponse)
+def get_explanation(
+    incident_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
+) -> ExplanationResponse:
+    """The rule-based explanation, plus the newest AI paragraph if one was requested before."""
+    if owned_incident(db, visitor, incident_id) is None:
+        raise IncidentNotFound
+    return rule_based_explanation(db, incident_id)
+
+
 @router.post("/incidents/{incident_id}/explanation", response_model=ExplanationResponse)
 def request_ai_paragraph(
     incident_id: int,
     db: Annotated[Session, Depends(get_db)],
     client: Annotated[LlmClient, Depends(get_llm_client)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
 ) -> ExplanationResponse:
-    """Ask the local model for a paragraph (slow: tens of seconds) and store the attempt."""
+    """Ask the local model for a paragraph (slow: tens of seconds) and store the attempt.
+
+    Ownership is checked first, so a stranger can never make the model run.
+    """
+    if owned_incident(db, visitor, incident_id) is None:
+        raise IncidentNotFound
     inputs = load_inputs(db, incident_id)
     if inputs is None:
         raise IncidentNotFound

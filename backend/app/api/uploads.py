@@ -1,4 +1,8 @@
-"""Endpoints for uploading log files and reading upload records."""
+"""Endpoints for uploading log files and reading upload records.
+
+Every upload belongs to the visitor (the anonymous browser session) who made it. Nobody else
+can read, analyze or delete it: for them it simply does not exist.
+"""
 
 from datetime import datetime
 from typing import Annotated
@@ -10,10 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.api.visitors import current_visitor, start_session
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.db.models import Upload
+from app.db.models import Upload, Visitor
 from app.services.deletion import UploadBusyError, UploadNotFoundError, delete_upload
+from app.services.ownership import owned_upload
 from app.services.storage import EmptyFileError, FileTooLargeError, save_upload
 
 router = APIRouter(prefix="/api/v1/uploads", tags=["uploads"])
@@ -89,14 +95,16 @@ def create_upload(
     response: Response,
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
     source_timezone: Annotated[str, Form()] = "UTC",
 ) -> Upload:
     """Save an uploaded log file and record it (status 201).
 
     source_timezone is the timezone of timestamps that have none (used when parsing).
 
-    Sending the exact same file with the same source_timezone again does not store a second
-    copy: the existing record is returned with status 200.
+    The upload belongs to the visitor of this browser. A browser without a session gets one
+    here (a cookie is set). Sending the exact same file with the same source_timezone again
+    does not store a second copy: the visitor's existing record is returned with status 200.
     """
     # Check the cheap things first, so a bad request leaves nothing on disk.
     check_timezone(source_timezone)
@@ -110,26 +118,36 @@ def create_upload(
     except EmptyFileError:
         raise EmptyUpload from None
 
-    # Same bytes and same timezone as an earlier upload? Then keep only the first copy.
-    existing = db.scalar(
-        select(Upload)
-        .where(Upload.sha256 == stored.sha256, Upload.source_timezone == source_timezone)
-        .order_by(Upload.id)
-        .limit(1)
-    )
-    if existing is not None:
-        (settings.data_dir / stored.relative_path).unlink(missing_ok=True)
-        response.status_code = 200  # "already have it", not "created"
-        return existing
+    # Same bytes and same timezone as an earlier upload of THIS visitor? Keep only the first
+    # copy. Other visitors' uploads are never looked at: that would leak that they exist.
+    if visitor is not None:
+        existing = db.scalar(
+            select(Upload)
+            .where(
+                Upload.visitor_id == visitor.id,
+                Upload.sha256 == stored.sha256,
+                Upload.source_timezone == source_timezone,
+            )
+            .order_by(Upload.id)
+            .limit(1)
+        )
+        if existing is not None:
+            (settings.data_dir / stored.relative_path).unlink(missing_ok=True)
+            response.status_code = 200  # "already have it", not "created"
+            return existing
 
-    upload = Upload(
-        filename=stored.filename,
-        stored_path=stored.relative_path,
-        size_bytes=stored.size_bytes,
-        sha256=stored.sha256,
-        source_timezone=source_timezone,
-    )
     try:
+        if visitor is None:
+            # The new visitor and the first upload are saved together, by the commit below.
+            visitor = start_session(db, response, settings)
+        upload = Upload(
+            visitor_id=visitor.id,
+            filename=stored.filename,
+            stored_path=stored.relative_path,
+            size_bytes=stored.size_bytes,
+            sha256=stored.sha256,
+            source_timezone=source_timezone,
+        )
         db.add(upload)
         db.commit()
     except Exception:
@@ -140,9 +158,13 @@ def create_upload(
 
 
 @router.get("/{upload_id}", response_model=UploadResponse)
-def get_upload(upload_id: int, db: Annotated[Session, Depends(get_db)]) -> Upload:
-    """Return one upload record."""
-    upload = db.get(Upload, upload_id)
+def get_upload(
+    upload_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
+) -> Upload:
+    """Return one of your upload records (another visitor's upload is "not found")."""
+    upload = owned_upload(db, visitor, upload_id)
     if upload is None:
         raise UploadNotFound
     return upload
@@ -151,11 +173,20 @@ def get_upload(upload_id: int, db: Annotated[Session, Depends(get_db)]) -> Uploa
 @router.get("", response_model=list[UploadResponse])
 def list_uploads(
     db: Annotated[Session, Depends(get_db)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Upload]:
-    """Return upload records, newest first. Use limit and offset to page through them."""
-    query = select(Upload).order_by(Upload.id.desc()).limit(limit).offset(offset)
+    """Return YOUR upload records, newest first. Use limit and offset to page through them."""
+    if visitor is None:
+        return []
+    query = (
+        select(Upload)
+        .where(Upload.visitor_id == visitor.id)
+        .order_by(Upload.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
     return list(db.scalars(query))
 
 
@@ -164,12 +195,16 @@ def remove_upload(
     upload_id: int,
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
 ) -> None:
-    """Delete an upload with all its results and files (status 204: done, nothing to return).
+    """Delete one of your uploads with all its results and files (status 204).
 
     This cannot be undone. It is refused (409) while an analysis of the upload is queued or
-    running.
+    running. Another visitor's upload is "not found".
     """
+    if owned_upload(db, visitor, upload_id) is None:
+        raise UploadNotFound
+
     try:
         delete_upload(db, upload_id, settings.data_dir)
     except UploadNotFoundError:

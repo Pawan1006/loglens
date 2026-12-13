@@ -12,15 +12,15 @@ from datetime import UTC, datetime, timedelta
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.explanations import ExplanationResponse, get_explanation
+from app.api.explanations import ExplanationResponse, rule_based_explanation
 from app.api.jobs import JobNotFound
 from app.api.results import (
     IncidentDetail,
     Timeline,
     TimelinePoint,
-    get_incident,
-    get_timeline,
+    incident_detail,
     load_incidents,
+    timeline_of,
 )
 from app.core.errors import AppError
 from app.db.models import AnalysisJob, Upload
@@ -106,7 +106,7 @@ def build_report(db: Session, job_id: int, generated_at: datetime | None = None)
     if upload is None:  # cannot happen while uploads are never deleted
         raise JobNotFound
 
-    timeline = get_timeline(job_id, db)
+    timeline = timeline_of(db, job_id)
     points = timeline.points
     step = timedelta(seconds=timeline.window_seconds or 0)
     all_incidents = load_incidents(db, job_id)
@@ -120,7 +120,10 @@ def build_report(db: Session, job_id: int, generated_at: datetime | None = None)
         last_window_end=points[-1].window_start + step if points else None,
     )
     incidents = [
-        ReportIncident(detail=get_incident(row.id, db), explanation=get_explanation(row.id, db))
+        ReportIncident(
+            detail=incident_detail(db, row),
+            explanation=rule_based_explanation(db, row.id),
+        )
         for row in all_incidents[:MAX_INCIDENTS]
     ]
     return ReportData(

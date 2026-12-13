@@ -1,4 +1,7 @@
-"""Read-only endpoints for what an analysis found: incidents, hypotheses and the timeline."""
+"""Read-only endpoints for what an analysis found: incidents, hypotheses and the timeline.
+
+Only the visitor who owns the analysis can read it. For everybody else it does not exist.
+"""
 
 from datetime import datetime
 from typing import Annotated, Any
@@ -11,7 +14,9 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.api.explanations import IncidentNotFound
 from app.api.jobs import JobNotFound
-from app.db.models import AnalysisJob, Anomaly, Hypothesis, Incident, MetricWindow
+from app.api.visitors import current_visitor
+from app.db.models import Anomaly, Hypothesis, Incident, MetricWindow, Visitor
+from app.services.ownership import owned_incident, owned_job
 
 router = APIRouter(prefix="/api/v1", tags=["results"])
 
@@ -129,9 +134,13 @@ def load_incidents(db: Session, job_id: int) -> list[Incident]:
 
 
 @router.get("/jobs/{job_id}/incidents", response_model=list[IncidentSummary])
-def list_incidents(job_id: int, db: Annotated[Session, Depends(get_db)]) -> list[IncidentSummary]:
-    """The incidents found in a job, earliest first (empty while the job is still running)."""
-    if db.get(AnalysisJob, job_id) is None:
+def list_incidents(
+    job_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
+) -> list[IncidentSummary]:
+    """The incidents found in one of your jobs, earliest first (empty while it is running)."""
+    if owned_job(db, visitor, job_id) is None:
         raise JobNotFound
     incidents = load_incidents(db, job_id)
 
@@ -164,13 +173,9 @@ def list_incidents(job_id: int, db: Annotated[Session, Depends(get_db)]) -> list
     ]
 
 
-@router.get("/incidents/{incident_id}", response_model=IncidentDetail)
-def get_incident(incident_id: int, db: Annotated[Session, Depends(get_db)]) -> IncidentDetail:
-    """One incident with all its ranked hypotheses and the evidence behind them."""
-    incident = db.get(Incident, incident_id)
-    if incident is None:
-        raise IncidentNotFound
-    query = select(Hypothesis).where(Hypothesis.incident_id == incident_id)
+def incident_detail(db: Session, incident: Incident) -> IncidentDetail:
+    """The detail of an incident (no ownership check: the caller has already done it)."""
+    query = select(Hypothesis).where(Hypothesis.incident_id == incident.id)
     rows = list(db.scalars(query.order_by(Hypothesis.rank)))
     return IncidentDetail(
         id=incident.id,
@@ -185,12 +190,8 @@ def get_incident(incident_id: int, db: Annotated[Session, Depends(get_db)]) -> I
     )
 
 
-@router.get("/jobs/{job_id}/timeline", response_model=Timeline)
-def get_timeline(job_id: int, db: Annotated[Session, Depends(get_db)]) -> Timeline:
-    """The data for the timeline chart: counts per window, anomalies and incident time ranges."""
-    if db.get(AnalysisJob, job_id) is None:
-        raise JobNotFound
-
+def timeline_of(db: Session, job_id: int) -> Timeline:
+    """The timeline of a job (no ownership check: the caller has already done it)."""
     # Add the services together, one row per time window.
     sums = (
         select(
@@ -250,3 +251,28 @@ def get_timeline(job_id: int, db: Annotated[Session, Depends(get_db)]) -> Timeli
             for incident in load_incidents(db, job_id)
         ],
     )
+
+
+@router.get("/incidents/{incident_id}", response_model=IncidentDetail)
+def get_incident(
+    incident_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
+) -> IncidentDetail:
+    """One of your incidents with all its ranked hypotheses and the evidence behind them."""
+    incident = owned_incident(db, visitor, incident_id)
+    if incident is None:
+        raise IncidentNotFound
+    return incident_detail(db, incident)
+
+
+@router.get("/jobs/{job_id}/timeline", response_model=Timeline)
+def get_timeline(
+    job_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
+) -> Timeline:
+    """The data for the timeline chart: counts per window, anomalies and incident time ranges."""
+    if owned_job(db, visitor, job_id) is None:
+        raise JobNotFound
+    return timeline_of(db, job_id)

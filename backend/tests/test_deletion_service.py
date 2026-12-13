@@ -151,7 +151,11 @@ def test_the_helper_fills_every_table(db_session: Session, tmp_path: Path) -> No
     """Without this, 'everything was deleted' could be true only because nothing was there."""
     build_results(db_session, tmp_path, "a")
 
-    empty = [name for name, count in row_counts(db_session).items() if count == 0]
+    # A visitor is not part of an upload's results: deleting an upload must keep the visitor.
+    skipped = {"visitors"}
+    empty = [
+        name for name, count in row_counts(db_session).items() if count == 0 and name not in skipped
+    ]
     assert empty == [], f"build_results() does not fill these tables: {empty}"
 
 

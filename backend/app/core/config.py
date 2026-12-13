@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3.2:3b"
     ollama_timeout_seconds: float = Field(default=120.0, gt=0, le=1800)
 
+    # Visitor sessions: how long the browser keeps the session cookie, and whether the cookie
+    # is marked "Secure" (only sent over HTTPS). Turn cookie_secure on when LogLens is served
+    # over HTTPS: LOGLENS_COOKIE_SECURE=true
+    session_days: int = Field(default=30, ge=1, le=365)
+    cookie_secure: bool = False
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _normalize_log_level(cls, value: object) -> object:

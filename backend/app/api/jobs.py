@@ -1,4 +1,7 @@
-"""Endpoints for starting an analysis and following its progress."""
+"""Endpoints for starting an analysis and following its progress.
+
+A job belongs to the upload it analyzes, and so to the visitor who owns that upload.
+"""
 
 from datetime import datetime
 from typing import Annotated
@@ -10,11 +13,13 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.uploads import UploadNotFound
+from app.api.visitors import current_visitor
 from app.core.errors import AppError
-from app.db.models import Upload
+from app.db.models import Visitor
 from app.db.models.analysis_job import AnalysisJob
 from app.features.windows import DEFAULT_WINDOW_SECONDS, MAX_WINDOW_SECONDS, MIN_WINDOW_SECONDS
 from app.services.jobs import create_job
+from app.services.ownership import owned_job, owned_upload
 
 router = APIRouter(prefix="/api/v1", tags=["jobs"])
 
@@ -57,14 +62,15 @@ class JobResponse(BaseModel):
 def analyze_upload(
     upload_id: int,
     db: Annotated[Session, Depends(get_db)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
     options: AnalyzeRequest | None = None,
 ) -> AnalysisJob:
-    """Queue an analysis of an upload (status 202: accepted, the work happens later).
+    """Queue an analysis of one of your uploads (status 202: accepted, the work happens later).
 
     If the upload already has a queued or running job, that job is returned instead, and
     the options of this request are ignored.
     """
-    if db.get(Upload, upload_id) is None:
+    if owned_upload(db, visitor, upload_id) is None:
         raise UploadNotFound
 
     parameters = None if options is None else {"window_seconds": options.window_seconds}
@@ -72,9 +78,13 @@ def analyze_upload(
 
 
 @router.get("/jobs/{job_id}", response_model=JobResponse)
-def get_job(job_id: int, db: Annotated[Session, Depends(get_db)]) -> AnalysisJob:
-    """Return one job, for example to show its progress."""
-    job = db.get(AnalysisJob, job_id)
+def get_job(
+    job_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
+) -> AnalysisJob:
+    """Return one of your jobs, for example to show its progress."""
+    job = owned_job(db, visitor, job_id)
     if job is None:
         raise JobNotFound
     return job
@@ -82,10 +92,12 @@ def get_job(job_id: int, db: Annotated[Session, Depends(get_db)]) -> AnalysisJob
 
 @router.get("/uploads/{upload_id}/jobs", response_model=list[JobResponse])
 def list_jobs_of_upload(
-    upload_id: int, db: Annotated[Session, Depends(get_db)]
+    upload_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    visitor: Annotated[Visitor | None, Depends(current_visitor)],
 ) -> list[AnalysisJob]:
-    """Return every job of an upload, newest first."""
-    if db.get(Upload, upload_id) is None:
+    """Return every job of one of your uploads, newest first."""
+    if owned_upload(db, visitor, upload_id) is None:
         raise UploadNotFound
     query = select(AnalysisJob).where(AnalysisJob.upload_id == upload_id)
     return list(db.scalars(query.order_by(AnalysisJob.id.desc())))

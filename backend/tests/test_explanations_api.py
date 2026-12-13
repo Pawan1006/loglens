@@ -12,11 +12,14 @@ from app.api.deps import get_db
 from app.api.explanations import get_llm_client
 from app.db import models  # noqa: F401  (importing registers every table)
 from app.db.base import Base
-from app.db.models import Hypothesis, Incident, LlmExplanation, Upload
+from app.db.models import Hypothesis, Incident, LlmExplanation, Upload, Visitor
 from app.db.session import create_session_factory
 from app.explain.ollama_client import LlmError
 from app.main import create_app
 from app.services import jobs
+from app.services.visitors import COOKIE_NAME, hash_token
+
+TOKEN = "a-test-session-secret"
 
 SIGNALS = [
     {"signal": "trace_first", "value": 0.88, "weight": 0.5, "contribution": 0.44, "detail": ""},
@@ -71,6 +74,11 @@ class World:
         )
         Base.metadata.create_all(engine)
         self.factory = create_session_factory(engine)
+        with self.factory() as session:  # the person using the API in these tests
+            visitor = Visitor(token_hash=hash_token(TOKEN))
+            session.add(visitor)
+            session.commit()
+            self.visitor_id = visitor.id
         self.incident_id = self.make_incident()
 
         self.application = create_app(start_worker=False)
@@ -81,11 +89,16 @@ class World:
 
         self.application.dependency_overrides[get_db] = override_db
         self.client = TestClient(self.application)
+        self.client.cookies.set(COOKIE_NAME, TOKEN)  # signed in as that visitor
 
     def make_incident(self) -> int:
         with self.factory() as session:
             upload = Upload(
-                filename="a.log", stored_path="uploads/a.log", size_bytes=1, sha256="0" * 64
+                visitor_id=self.visitor_id,
+                filename="a.log",
+                stored_path="uploads/a.log",
+                size_bytes=1,
+                sha256="0" * 64,
             )
             session.add(upload)
             session.commit()
