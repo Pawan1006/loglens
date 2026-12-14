@@ -26,6 +26,8 @@ def cluster_texts(
     """Return one cluster number per text. Similar texts get the same number.
 
     Numbers start at 0 and follow the order in which the clusters first appear.
+    A text with no words in it (only placeholders, numbers or symbols) cannot be compared
+    with anything, so it gets a cluster of its own.
     """
     if distance_threshold <= 0:
         raise ValueError("distance_threshold must be greater than 0.")
@@ -40,13 +42,24 @@ def cluster_texts(
     except ValueError:  # no words at all in any text (only placeholders): nothing to compare
         return list(range(len(texts)))
 
-    model = AgglomerativeClustering(
-        n_clusters=None,
-        distance_threshold=distance_threshold,
-        metric="cosine",
-        linkage="average",
-    )
-    raw_labels = model.fit_predict(matrix.toarray())
+    # Cosine distance is undefined for a text without words (an all-zero row), so those texts
+    # are set aside and only the others are clustered.
+    with_words = [index for index, count in enumerate(matrix.getnnz(axis=1)) if count > 0]
 
-    numbering: dict[int, int] = {}
-    return [numbering.setdefault(int(label), len(numbering)) for label in raw_labels]
+    # One key per text: the same key means the same cluster.
+    keys: list[tuple[str, int]] = [("alone", index) for index in range(len(texts))]
+    if len(with_words) == 1:
+        keys[with_words[0]] = ("words", 0)
+    elif len(with_words) > 1:
+        model = AgglomerativeClustering(
+            n_clusters=None,
+            distance_threshold=distance_threshold,
+            metric="cosine",
+            linkage="average",
+        )
+        raw_labels = model.fit_predict(matrix[with_words].toarray())
+        for index, label in zip(with_words, raw_labels, strict=True):
+            keys[index] = ("words", int(label))
+
+    numbering: dict[tuple[str, int], int] = {}
+    return [numbering.setdefault(key, len(numbering)) for key in keys]
