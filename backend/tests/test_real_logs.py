@@ -72,7 +72,7 @@ def test_the_labeled_instances_are_read_from_the_labels_file(tmp_path: Path) -> 
 
 def test_converting_openstack_writes_json_lines_and_the_answer_key(tmp_path: Path) -> None:
     source = tmp_path / "abnormal.log"
-    source.write_text("\n".join([API_LINE, COMPUTE_LINE, "garbage", WARNING_LINE]) + "\n")
+    source.write_text(f"{API_LINE}\n{COMPUTE_LINE}\ngarbage\n{WARNING_LINE}\n")
     target = tmp_path / "abnormal.jsonl"
 
     key = convert_openstack(source, target, {INSTANCE})
@@ -109,7 +109,7 @@ def test_a_bgl_line_gives_its_label_and_a_record() -> None:
 
 def test_converting_bgl_keeps_the_labels_out_of_the_file_and_in_the_key(tmp_path: Path) -> None:
     source = tmp_path / "bgl.log"
-    source.write_text("\n".join([BGL_NORMAL, BGL_ALERT, BGL_FAILURE]) + "\n")
+    source.write_text(f"{BGL_NORMAL}\n{BGL_ALERT}\n{BGL_FAILURE}\n")
     target = tmp_path / "bgl.jsonl"
 
     key = convert_bgl(source, target)
@@ -125,7 +125,7 @@ def test_converting_bgl_keeps_the_labels_out_of_the_file_and_in_the_key(tmp_path
 
 def test_converting_bgl_can_stop_after_a_number_of_lines(tmp_path: Path) -> None:
     source = tmp_path / "bgl.log"
-    source.write_text("\n".join([BGL_NORMAL, BGL_ALERT, BGL_FAILURE]) + "\n")
+    source.write_text(f"{BGL_NORMAL}\n{BGL_ALERT}\n{BGL_FAILURE}\n")
     target = tmp_path / "bgl.jsonl"
 
     key = convert_bgl(source, target, limit=2)
