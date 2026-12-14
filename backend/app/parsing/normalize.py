@@ -8,7 +8,7 @@ guess the missing year of syslog timestamps.
 import json
 import re
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -100,12 +100,22 @@ STRPTIME_FORMATS = (
 )
 
 
+@dataclass
+class SyslogYear:
+    """Which year a syslog file is in, remembered while its lines go by (they do not say)."""
+
+    year: int | None = None  # None until the first line has been read
+    month: int | None = None  # the month of the most recent line
+
+
 @dataclass(frozen=True)
 class NormalizeContext:
     """What the normalizer needs to know about the upload."""
 
     zone: ZoneInfo  # the timezone to assume for timestamps that have none
     reference_time: datetime  # normally the upload time (aware, UTC); used for syslog years
+    # One context is used for one file, so this follows that file's year (see below).
+    years: SyslogYear = field(default_factory=SyslogYear, compare=False)
 
 
 def make_context(source_timezone: str, reference_time: datetime) -> NormalizeContext:
@@ -174,8 +184,8 @@ def parse_text_timestamp(text: str, zone: ZoneInfo) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
-def parse_syslog_timestamp(text: str, context: NormalizeContext) -> datetime | None:
-    """Parse "Jan  1 12:00:00": syslog does not write the year, so we have to guess it."""
+def first_syslog_year(text: str, context: NormalizeContext) -> int | None:
+    """The year of the first line of a file: the latest year in which it is not in the future."""
     reference_year = context.reference_time.year
     for year in (reference_year, reference_year - 1):
         try:
@@ -186,8 +196,47 @@ def parse_syslog_timestamp(text: str, context: NormalizeContext) -> datetime | N
         result = naive.replace(tzinfo=context.zone).astimezone(UTC)
         # A log line cannot be from the future. If it would be, it belongs to the year before.
         if result <= context.reference_time + timedelta(days=1):
-            return result
+            return year
     return None
+
+
+def parse_syslog_timestamp(text: str, context: NormalizeContext) -> datetime | None:
+    """Parse "Jan  1 12:00:00": syslog does not write the year, so we have to work it out.
+
+    The first line of a file gets the latest year in which it is not in the future. The lines
+    after it stay in that year, so a whole file is never split across two years. Only a large
+    jump in the month changes this: December followed by January means a new year has begun,
+    and January followed by December is an old line that arrived late (the year before).
+    """
+    try:
+        # 2000 is a leap year, so this only reads the month and rejects impossible dates.
+        month = datetime.strptime(f"2000 {text}", "%Y %b %d %H:%M:%S").month
+    except ValueError:
+        return None
+
+    tracker = context.years
+    if tracker.year is None or tracker.month is None:
+        first = first_syslog_year(text, context)
+        if first is None:
+            return None
+        tracker.year, tracker.month = first, month
+        year = first
+    else:
+        year = tracker.year
+        jump = month - tracker.month
+        if jump < -6:  # for example December, then January
+            year += 1
+            tracker.year, tracker.month = year, month
+        elif jump > 6:  # for example January, then December: a late line from the year before
+            year -= 1
+        else:
+            tracker.month = month
+
+    try:
+        naive = datetime.strptime(f"{year} {text}", "%Y %b %d %H:%M:%S")
+    except ValueError:  # "Feb 29" in a year that is not a leap year
+        return None
+    return naive.replace(tzinfo=context.zone).astimezone(UTC)
 
 
 def convert_timestamp(value: Any, context: NormalizeContext) -> datetime | None:

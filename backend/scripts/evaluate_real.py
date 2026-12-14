@@ -14,7 +14,6 @@ deletes its upload again.
 import argparse
 import json
 import time
-from collections import Counter
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -83,11 +82,15 @@ def judge_bgl(truth: dict[str, Any], timeline: dict[str, Any]) -> dict[str, Any]
     starts = sorted(parse_time(point["window_start"]) for point in points)
 
     true_windows = windows_with_alerts(starts, width, set(truth["alert_minutes"]))
-    flagged: set = set()
+
+    # The windows LogLens flagged, in total and for each kind of signal (metric).
+    by_metric: dict[str, set] = {}
     for anomaly in timeline["anomalies"]:
         window = snap_to_window(starts, width, parse_time(anomaly["window_start"]))
         if window is not None:
-            flagged.add(window)
+            by_metric.setdefault(anomaly["metric"], set()).add(window)
+    flagged = set().union(*by_metric.values()) if by_metric else set()
+    volume_only = by_metric.get("entry_count", set()) - by_metric.get("error_count", set())
 
     # A simple rival that needs no machine learning: any window with a logged error.
     with_errors = {
@@ -97,9 +100,12 @@ def judge_bgl(truth: dict[str, Any], timeline: dict[str, Any]) -> dict[str, Any]
         "windows_with_log_lines": len(starts),
         "share_of_windows_that_are_true": len(true_windows) / len(starts) if starts else None,
         "loglens": score(flagged, true_windows),
+        "loglens_by_metric": {
+            metric: score(windows, true_windows) for metric, windows in sorted(by_metric.items())
+        },
+        "loglens_flagged_only_by_volume": score(volume_only, true_windows),
         "rival_any_error_line": score(with_errors, true_windows),
         "flag_everything": score(set(starts), true_windows),
-        "metrics_flagged": dict(Counter(item["metric"] for item in timeline["anomalies"])),
     }
 
 
